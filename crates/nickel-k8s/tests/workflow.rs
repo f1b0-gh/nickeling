@@ -42,6 +42,28 @@ fn renders_standard_resources_and_locks_actual_inputs() -> Result<(), Box<dyn Er
 }
 
 #[test]
+fn renders_a_single_pod_job_with_kubernetes_defaults() -> Result<(), Box<dyn Error>> {
+    let text = r#"let p=import "/libraries/nickel-k8s/profiles.ncl" in
+    {target=p.kubernetes {},resources=[{
+        apiVersion="batch/v1",kind="Job",metadata={name="timestamp",namespace="demo"},
+        spec.template.spec={
+            restartPolicy="OnFailure",
+            containers=[{name="clock",image="registry.example.com/tools:1",command=["date","-u"]}]
+        }
+    }]}"#;
+    let (_temp, request) = config(text)?;
+    let manifest = render(&request, None)?;
+    assert_eq!(
+        manifest["items"][0]["spec"],
+        json!({"template": {"spec": {
+            "restartPolicy": "OnFailure",
+            "containers": [{"name": "clock", "image": "registry.example.com/tools:1", "command": ["date", "-u"]}]
+        }}})
+    );
+    Ok(())
+}
+
+#[test]
 fn indexed_job_uses_the_batch_contract() -> Result<(), Box<dyn Error>> {
     let text = r#"let p=import "/libraries/nickel-k8s/profiles.ncl" in
     {target=p.kubernetes {},resources=[{
@@ -51,7 +73,9 @@ fn indexed_job_uses_the_batch_contract() -> Result<(), Box<dyn Error>> {
     }]}"#;
     let (_temp, request) = config(text)?;
     let manifest = render(&request, None)?;
+    assert_eq!(manifest["items"][0]["spec"]["completionMode"], "Indexed");
     assert_eq!(manifest["items"][0]["spec"]["completions"], 4);
+    assert_eq!(manifest["items"][0]["spec"]["parallelism"], 2);
     fs::write(
         &request.config,
         text.replace("parallelism=2", "parallelism=\"two\""),

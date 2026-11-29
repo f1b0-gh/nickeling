@@ -103,8 +103,11 @@ an explicit reviewed bundle update.
 
 Supported kinds: Namespace, ConfigMap, Service, ServiceAccount,
 PersistentVolumeClaim, Deployment, StatefulSet, Job, Ingress and NetworkPolicy.
-Use `kubectl create -f` to submit a rendered Job. The `nickel-plane` Kubernetes
-adapter handles the original nine kinds.
+For a one-shot Job, supply the pod template and let Kubernetes default the
+completion settings. A parallel Job can set `completions`, `parallelism` and
+`completionMode` in its own manifest. Submit the rendered Job with
+`kubectl create -f`. The `nickel-plane` Kubernetes adapter handles the original
+nine kinds.
 Unknown kinds, CRDs (including HelmChart/HelmChartConfig), malformed identities,
 duplicate resource identities and missing namespaces are rejected. Bundles are
 limited to 256 resources. Additional Kubernetes admission constraints and
