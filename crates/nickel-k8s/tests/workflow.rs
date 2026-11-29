@@ -42,6 +42,52 @@ fn renders_standard_resources_and_locks_actual_inputs() -> Result<(), Box<dyn Er
 }
 
 #[test]
+fn renders_a_single_pod_job_with_kubernetes_defaults() -> Result<(), Box<dyn Error>> {
+    let text = r#"let p=import "/libraries/nickel-k8s/profiles.ncl" in
+    {target=p.kubernetes {},resources=[{
+        apiVersion="batch/v1",kind="Job",metadata={name="timestamp",namespace="demo"},
+        spec.template.spec={
+            restartPolicy="OnFailure",
+            containers=[{name="clock",image="registry.example.com/tools:1",command=["date","-u"]}]
+        }
+    }]}"#;
+    let (_temp, request) = config(text)?;
+    let manifest = render(&request, None)?;
+    assert_eq!(
+        manifest["items"][0]["spec"],
+        json!({"template": {"spec": {
+            "restartPolicy": "OnFailure",
+            "containers": [{"name": "clock", "image": "registry.example.com/tools:1", "command": ["date", "-u"]}]
+        }}})
+    );
+    Ok(())
+}
+
+#[test]
+fn indexed_job_uses_the_batch_contract() -> Result<(), Box<dyn Error>> {
+    let text = r#"let p=import "/libraries/nickel-k8s/profiles.ncl" in
+    {target=p.kubernetes {},resources=[{
+        apiVersion="batch/v1",kind="Job",metadata={name="worker",namespace="demo"},
+        spec={completionMode="Indexed",completions=4,parallelism=2,
+            template.spec={restartPolicy="Never",containers=[{name="worker",image="worker:1"}]}}
+    }]}"#;
+    let (_temp, request) = config(text)?;
+    let manifest = render(&request, None)?;
+    assert_eq!(manifest["items"][0]["spec"]["completionMode"], "Indexed");
+    assert_eq!(manifest["items"][0]["spec"]["completions"], 4);
+    assert_eq!(manifest["items"][0]["spec"]["parallelism"], 2);
+    fs::write(
+        &request.config,
+        text.replace("parallelism=2", "parallelism=\"two\""),
+    )?;
+    assert!(matches!(
+        render(&request, None),
+        Err(nickel_util::error::Error::Nickel { .. })
+    ));
+    Ok(())
+}
+
+#[test]
 fn upstream_contract_rejects_wrong_service_port_type() -> Result<(), Box<dyn Error>> {
     let text = r#"let p = import "/libraries/nickel-k8s/profiles.ncl" in
     {target=p.kubernetes {},resources=[{apiVersion="v1",kind="Service",metadata={name="api",namespace="demo"},spec={ports=[{port="eighty"}]}}]}"#;
@@ -228,7 +274,14 @@ fn claim_templates_obey_storage_capabilities() -> Result<(), Box<dyn Error>> {
             volumes=[{name="scratch",ephemeral.volumeClaimTemplate={spec={accessModes=["ReadWriteOnce"],storageClassName="local-path",resources.requests.storage="1Gi"}}}]
         }}}
     }"#;
-    for resource in [stateful, ephemeral] {
+    let job = r#"{
+        apiVersion="batch/v1",kind="Job",metadata={name="worker",namespace="demo"},
+        spec.template.spec={
+            restartPolicy="Never",containers=[{name="worker",image="registry.example.com/worker:1"}],
+            volumes=[{name="scratch",ephemeral.volumeClaimTemplate={spec={accessModes=["ReadWriteOnce"],storageClassName="local-path",resources.requests.storage="1Gi"}}}]
+        }
+    }"#;
+    for resource in [stateful, ephemeral, job] {
         let text = format!(
             r#"let p=import "/libraries/nickel-k8s/profiles.ncl" in {{target=p.k3s {{}},resources=[{resource}]}}"#
         );

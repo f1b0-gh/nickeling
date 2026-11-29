@@ -12,6 +12,7 @@
     "configmap-v1.ncl": "76832af45a578651dac16d4a4784d46c40698295e2b67257f198b02a2e7db6fd",
     "deployment-apps-v1.ncl": "00ef9b6a3cefc178be8282a07591da3adc69adbeb509889e02645bb4482ab6c9",
     "ingress-networking-v1.ncl": "81b2146d67f538e318706ac8834461a3a92496450855ec05c7b7aa8bb3eebb23",
+    "job-batch-v1.ncl": "4235b74bdb88221fa74430b57715531c707fbd6739b6cc9d627075960e5becea",
     "namespace-v1.ncl": "0348fec22e193131fc6abc7153691b10d28131dbb903a628d3ad560982af53c4",
     "networkpolicy-networking-v1.ncl": "e91842e1d77ed8c3c1bc4fcd4a512f49d9fc991bba691209a266969f4eb501f3",
     "persistentvolumeclaim-v1.ncl": "7b2f9bfe1f2be0e60bf557976120d7a03e9b8edaf2994d93c62fd8737a75cc6a",

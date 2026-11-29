@@ -3,6 +3,20 @@
   "nickel_contract_source_revision": "0fef34d97af594eec495ec49cd5b2a349e4a557f",
   "comparison_revision": "86d045595d3f93b703bbf439cf9eb4bd6830d58f",
   "schemas": {
+    "job-batch-v1": {
+      "v1.34.0": {
+        "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/0fef34d97af594eec495ec49cd5b2a349e4a557f/v1.34.0-standalone-strict/job-batch-v1.json",
+        "sha256": "967234ab9eb5477fd8e5538c83c85817a560aecc1aaf886fafbe8a4ac0972023",
+        "bytes": 706024
+      },
+      "v1.34.1": {
+        "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/86d045595d3f93b703bbf439cf9eb4bd6830d58f/v1.34.1-standalone-strict/job-batch-v1.json",
+        "sha256": "967234ab9eb5477fd8e5538c83c85817a560aecc1aaf886fafbe8a4ac0972023",
+        "bytes": 706024
+      },
+      "byte_identical": true,
+      "json_identical": true
+    },
     "deployment-apps-v1": {
       "v1.34.0": {
         "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/0fef34d97af594eec495ec49cd5b2a349e4a557f/v1.34.0-standalone-strict/deployment-apps-v1.json",
