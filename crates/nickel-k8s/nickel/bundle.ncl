@@ -2,6 +2,7 @@ let Nullable = (import "helpers.ncl").Nullable in
 let contracts = {
   "apps/v1/Deployment" = import "contracts/upstream/v1.34.0/deployment-apps-v1.ncl",
   "apps/v1/StatefulSet" = import "contracts/upstream/v1.34.0/statefulset-apps-v1.ncl",
+  "batch/v1/Job" = import "contracts/upstream/v1.34.0/job-batch-v1.ncl",
   "v1/Service" = import "contracts/upstream/v1.34.0/service-v1.ncl",
   "v1/ConfigMap" = import "contracts/upstream/v1.34.0/configmap-v1.ncl",
   "v1/Namespace" = import "contracts/upstream/v1.34.0/namespace-v1.ncl",

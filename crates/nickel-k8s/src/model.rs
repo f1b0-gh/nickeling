@@ -128,6 +128,7 @@ pub(crate) fn normalize(mut bundle: Bundle) -> Result<(Target, Value)> {
         let kind = string(resource, "kind")?;
         let expected = match kind {
             "Deployment" | "StatefulSet" => "apps/v1",
+            "Job" => "batch/v1",
             "Service" | "ConfigMap" | "Namespace" | "PersistentVolumeClaim" | "ServiceAccount" => {
                 "v1"
             }
@@ -173,6 +174,7 @@ pub(crate) fn normalize(mut bundle: Bundle) -> Result<(Target, Value)> {
             kind,
             "Deployment"
                 | "StatefulSet"
+                | "Job"
                 | "Service"
                 | "Ingress"
                 | "NetworkPolicy"
@@ -197,7 +199,7 @@ pub(crate) fn normalize(mut bundle: Bundle) -> Result<(Target, Value)> {
                 )?;
             }
             "PersistentVolumeClaim" => storage_class(&resource["spec"], target)?,
-            "Deployment" | "StatefulSet" => workload_claims(resource, target)?,
+            "Deployment" | "StatefulSet" | "Job" => workload_claims(resource, target)?,
             "NetworkPolicy" => require(
                 target.network_policy,
                 "Declare networkPolicy capability before generating policies",

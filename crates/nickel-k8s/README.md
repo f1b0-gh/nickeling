@@ -50,7 +50,8 @@ See [installation and resources](https://github.com/f1b0-gh/nickeling/blob/main/
 
 ## Supported resources
 
-The pinned contracts cover nine resource types. CRDs and unknown types are
+The source checkout includes a `batch/v1` Job contract alongside the nine
+resource types in the 0.1.0 release. CRDs and unknown types are
 rejected, as are Secret objects: configurations refer to separately created
 Secrets by name, without embedding their values.
 

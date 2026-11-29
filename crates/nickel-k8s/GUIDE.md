@@ -90,7 +90,7 @@ of existing Secrets. The local-path example does not provide replicated storage.
 
 These are reproducible compatibility baselines, not recommendations to install
 old releases. Unsupported combinations fail; no latest-version resolution or
-implicit fallback occurs. The selected nine JSON schemas are byte-identical
+implicit fallback occurs. The selected ten JSON schemas are byte-identical
 between 1.34.0 and 1.34.1 at the pinned upstream source revisions, recorded in
 `nickel/contracts/upstream/schema-equivalence.json`. There is no k3s 1.34.0
 release. The profile records `kubernetesVersion` and `schemaVersion` separately.
@@ -102,7 +102,9 @@ retained in `nickel/contracts/upstream/`. Extending versions or kinds requires
 an explicit reviewed bundle update.
 
 Supported kinds: Namespace, ConfigMap, Service, ServiceAccount,
-PersistentVolumeClaim, Deployment, StatefulSet, Ingress and NetworkPolicy.
+PersistentVolumeClaim, Deployment, StatefulSet, Job, Ingress and NetworkPolicy.
+Use `kubectl create -f` to submit a rendered Job. The `nickel-plane` Kubernetes
+adapter handles the original nine kinds.
 Unknown kinds, CRDs (including HelmChart/HelmChartConfig), malformed identities,
 duplicate resource identities and missing namespaces are rejected. Bundles are
 limited to 256 resources. Additional Kubernetes admission constraints and
