@@ -46,6 +46,14 @@ pub struct KubernetesTarget {
     pub allow_http_loopback: bool,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EdgeTarget {
+    pub tenant: String,
+    pub edge: String,
+    pub deployment: String,
+    pub directory: PathBuf,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(
     tag = "backend",
     content = "config",
@@ -53,12 +61,14 @@ pub struct KubernetesTarget {
     deny_unknown_fields
 )]
 pub enum Target {
+    Edge(EdgeTarget),
     OpenTofu(OpenTofuTarget),
     Kubernetes(KubernetesTarget),
 }
 impl Target {
     pub fn kind(&self) -> BackendKind {
         match self {
+            Self::Edge(_) => BackendKind::Edge,
             Self::OpenTofu(_) => BackendKind::OpenTofu,
             Self::Kubernetes(_) => BackendKind::Kubernetes,
         }
@@ -93,8 +103,38 @@ impl Targets {
 }
 
 impl Target {
+    /// Enforce immutable operator enrollment before the controller accepts a revision.
+    pub fn authorize(&self, instance: &str, id: &str, unit: &crate::model::Unit) -> Result<()> {
+        require(
+            self.kind() == unit.backend,
+            "Target backend differs from unit",
+        )?;
+        if let Self::Edge(config) = self {
+            #[cfg(feature = "edge")]
+            crate::adapters::edge::Release::parse(&unit.configuration)?
+                .authorize(config, instance, id)?;
+            #[cfg(not(feature = "edge"))]
+            {
+                let _ = (config, instance, id);
+                return Err(crate::Error::Unsupported("Edge feature disabled".into()));
+            }
+        }
+        Ok(())
+    }
+
     fn backend(&self) -> Result<Box<dyn crate::backend::Backend>> {
         match self {
+            Self::Edge(config) => {
+                #[cfg(feature = "edge")]
+                {
+                    Ok(Box::new(crate::adapters::edge::Edge::new(config.clone())?))
+                }
+                #[cfg(not(feature = "edge"))]
+                {
+                    let _ = config;
+                    Err(crate::Error::Unsupported("Edge feature disabled".into()))
+                }
+            }
             Self::OpenTofu(config) => {
                 #[cfg(feature = "opentofu")]
                 {

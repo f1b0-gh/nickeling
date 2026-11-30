@@ -145,10 +145,8 @@ impl Input {
             targets: targets.targets.keys().cloned().collect(),
         };
         let compiled = compile(&request)?;
-        for unit in compiled.instance.units.values() {
-            if targets.targets[&unit.target].kind() != unit.backend {
-                return Err(Error::Invalid("Target backend differs from unit".into()));
-            }
+        for (id, unit) in &compiled.instance.units {
+            targets.targets[&unit.target].authorize(&compiled.instance.id, id, unit)?;
         }
         if let Some(lock) = &self.locked {
             let previous: Value = read(lock)?;

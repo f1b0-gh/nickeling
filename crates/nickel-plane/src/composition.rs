@@ -175,6 +175,22 @@ pub fn validate_unit(
     configuration: &Value,
 ) -> Result<CompiledUnit> {
     match unit.backend {
+        BackendKind::Edge => {
+            #[cfg(feature = "edge")]
+            {
+                crate::adapters::edge::Release::parse(configuration)?;
+                Ok(CompiledUnit {
+                    artifact: configuration.clone(),
+                    receipt: serde_json::json!({"edgeReleaseVersion":1}),
+                    engine_version: None,
+                    provider_lock: None,
+                })
+            }
+            #[cfg(not(feature = "edge"))]
+            Err(Error::Unsupported(
+                "Edge adapter feature is disabled".into(),
+            ))
+        }
         BackendKind::OpenTofu => {
             #[cfg(feature = "opentofu")]
             {

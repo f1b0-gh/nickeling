@@ -442,7 +442,7 @@ pub fn reconcile(
             state.definition = Some(unit.clone());
             state.effective = Some(effective);
             let changed = !observed.exists
-                || observed.drifted
+                || backend.drift_requires_change(&observed)
                 || (artifact_changed
                     && !context
                         .interrupted

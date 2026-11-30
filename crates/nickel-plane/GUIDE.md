@@ -194,6 +194,35 @@ compaction/garbage collection and migration between state locations are deferred
 
 ## Backends
 
+### Pull-based edge deployment
+
+Enable the `edge` feature to publish assignments for an enrolled deployment.
+The target catalog is private and pins the instance ID, unit ID, edge and
+management directory.
+
+```json
+{"version":1,"targets":{"site":{"backend":"edge","config":{
+  "tenant":"gnap-a","edge":"edge-a","deployment":"gnap","directory":"/srv/updatez/gnap-a"
+}}}}
+```
+
+Use a `gnap-a` instance containing a `gnap` unit with `backend="edge"` and
+`target="site"`. Its configuration is a closed record containing `tenant`,
+`edge`, `deployment`, a full Git `commit` and the signed OCI `release`
+digest. The Git source adapter supplies the commit after reading the approved
+ref and checks the signature and artifacts before submitting the revision.
+The target preserves the usual observe and retain policy defaults.
+
+In managed mode the adapter writes a durable assignment to `assignment.json`
+under the private target directory. A matching `status.json` is the
+authenticated management service's receipt. Readiness requires a matching
+identity, commit, generation and release, phase `ready`, boolean
+`observed.health` and the matching `observed.runningRelease`. A target can
+report drift and retry the standing assignment without allocating another
+generation. The target's `edge-owner.json` binds the external state to the
+controller store. Preserve both directories during recovery.
+
+
 Kubernetes targets require explicit HTTPS server, namespace and optional CA/
 private bearer-token file. Connections capture trust and credentials together;
 each request checks that their files still match. Changes require reconnection,

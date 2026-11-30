@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub enum BackendKind {
     Kubernetes,
     OpenTofu,
+    Edge,
 }
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -175,7 +176,7 @@ impl Instance {
             )?;
             match (unit.backend, &unit.schema) {
                 (BackendKind::OpenTofu, Some(schema)) => validate_id(schema)?,
-                (BackendKind::Kubernetes, None) => (),
+                (BackendKind::Kubernetes | BackendKind::Edge, None) => (),
                 _ => {
                     return Err(Error::Invalid(
                         "Only OpenTofu units require a schema bundle name".into(),

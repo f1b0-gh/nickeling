@@ -9,7 +9,7 @@ let
     && builtins.isString profile.revision && builtins.match "[0-9]+" profile.revision != null
     && builtins.isList profile.adapters && profile.adapters != []
     && lib.unique profile.adapters == profile.adapters
-    && lib.all (name: builtins.isString name && builtins.elem name [ "opentofu" "kubernetes" ]) profile.adapters;
+    && lib.all (name: builtins.isString name && builtins.elem name [ "opentofu" "kubernetes" "edge" ]) profile.adapters;
   has = name: builtins.elem name profile.adapters;
   systemd = pkgs.systemdMinimal.override {
     withNetworkd = false; withResolved = false; withTimesyncd = false;

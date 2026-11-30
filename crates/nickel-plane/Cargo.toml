@@ -22,7 +22,8 @@ nickel-k8s = { path = "../nickel-k8s", version = "=0.1.0", default-features = fa
 clap = { version = "4", features = ["derive"], optional = true }
 
 [features]
-default = ["cli", "opentofu", "kubernetes"]
+default = ["cli", "opentofu", "kubernetes", "edge"]
+edge = []
 opentofu = ["dep:nickel-tf"]
 kubernetes = ["dep:nickel-k8s", "dep:ureq", "dep:webpki-roots"]
 cli = ["dep:clap"]

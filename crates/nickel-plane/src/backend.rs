@@ -225,6 +225,10 @@ pub trait Backend {
         Ok(None)
     }
     fn observe(&mut self, context: &Context) -> Result<Observation>;
+    /// Pull targets can report workload drift while a matching assignment is still outstanding.
+    fn drift_requires_change(&self, observed: &Observation) -> bool {
+        observed.drifted
+    }
     fn prepare_change(
         &mut self,
         context: &Context,
