@@ -205,11 +205,55 @@ fn named_blocks(
         .map(Value::Object)
 }
 
+fn variable_validation(input: &Value, path: &str) -> Result<Value> {
+    input
+        .as_array()
+        .ok_or_else(|| invalid(format!("{path} must be an array of validation blocks")))?
+        .iter()
+        .enumerate()
+        .map(|(index, rule)| {
+            let at = format!("{path}[{index}]");
+            let fields = object(rule, &at)?;
+            allowed(fields, &["condition", "error_message"], &at)?;
+            let condition = fields
+                .get("condition")
+                .filter(|value| {
+                    value.pointer("/__nickel_tf/kind").and_then(Value::as_str) == Some("expression")
+                })
+                .ok_or_else(|| invalid(format!("{at}.condition must be an explicit expression")))?;
+            let message = fields
+                .get("error_message")
+                .ok_or_else(|| invalid(format!("{at}.error_message is required")))?;
+            let message = value(message, true, true, &format!("{at}.error_message"))?;
+            if !message.is_string() {
+                return Err(invalid(format!(
+                    "{at}.error_message must be a string or expression"
+                )));
+            }
+            Ok(Value::Object(Map::from_iter([
+                (
+                    "condition".into(),
+                    value(condition, true, true, &format!("{at}.condition"))?,
+                ),
+                ("error_message".into(), message),
+            ])))
+        })
+        .collect::<Result<Vec<_>>>()
+        .map(Value::Array)
+}
+
 fn variable(input: &Value, path: &str) -> Result<Value> {
     let fields = object(input, path)?;
     allowed(
         fields,
-        &["type", "default", "description", "sensitive", "nullable"],
+        &[
+            "type",
+            "default",
+            "description",
+            "sensitive",
+            "nullable",
+            "validation",
+        ],
         path,
     )?;
     fields
@@ -219,6 +263,7 @@ fn variable(input: &Value, path: &str) -> Result<Value> {
             let result = match key.as_str() {
                 "type" | "description" => static_string(input, &at),
                 "sensitive" | "nullable" => static_bool(input, &at),
+                "validation" => variable_validation(input, &at),
                 _ => static_value(input, &at),
             }?;
             Ok((key.clone(), result))

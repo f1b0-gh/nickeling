@@ -80,6 +80,45 @@ fn static_arguments_and_variable_defaults_are_not_template_escaped() {
 }
 
 #[test]
+fn variable_validation_escapes_literal_messages_and_renders_expressions() {
+    let input = json!({"variable": {"name": {
+        "type": "string",
+        "validation": [
+            {"condition": expression("var.name == \"qa\""), "error_message": "Select ${profile}."},
+            {"condition": expression("length(var.name) == 2"), "error_message": expression("format(\"Invalid %s.\", var.name)")},
+        ]
+    }}});
+    let got = render_config(input, &selection()).unwrap();
+    assert_eq!(
+        got["variable"]["name"]["validation"],
+        json!([
+            {"condition": "${var.name == \"qa\"}", "error_message": "Select $${profile}."},
+            {"condition": "${length(var.name) == 2}", "error_message": "${format(\"Invalid %s.\", var.name)}"},
+        ])
+    );
+}
+
+#[test]
+fn variable_validation_rejects_missing_or_mistyped_rules() {
+    for rule in [
+        json!({"condition": expression("var.name == null")}),
+        json!({"condition": "${var.name == null}", "error_message": "Choose a name."}),
+        json!({"condition": expression("var.name == null"), "error_message": 1}),
+        json!({"condition": expression("var.name == null"), "error_message": "Choose a name.", "unexpected": true}),
+    ] {
+        let error = render_config(
+            json!({"variable": {"name": {"validation": [rule]}}}),
+            &selection(),
+        )
+        .unwrap_err();
+        assert!(
+            error.to_string().contains("variable.name.validation[0]"),
+            "{rule}: {error}"
+        );
+    }
+}
+
+#[test]
 fn expression_markers_are_rejected_in_static_contexts_and_malformed_markers_fail() {
     for config in [
         json!({"variable": {"v": {"default": expression("var.x")}}}),
