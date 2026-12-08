@@ -1,4 +1,5 @@
 let Nullable = (import "helpers.ncl").Nullable in
+let cert_manager = import "contracts/cert-manager-v1.21.3.ncl" in
 let contracts = {
   "apps/v1/Deployment" = import "contracts/upstream/v1.34.0/deployment-apps-v1.ncl",
   "apps/v1/StatefulSet" = import "contracts/upstream/v1.34.0/statefulset-apps-v1.ncl",
@@ -10,6 +11,12 @@ let contracts = {
   "v1/ServiceAccount" = import "contracts/upstream/v1.34.0/serviceaccount-v1.ncl",
   "networking.k8s.io/v1/Ingress" = import "contracts/upstream/v1.34.0/ingress-networking-v1.ncl",
   "networking.k8s.io/v1/NetworkPolicy" = import "contracts/upstream/v1.34.0/networkpolicy-networking-v1.ncl",
+  "rbac.authorization.k8s.io/v1/Role" = import "contracts/upstream/v1.34.0/role-rbac-v1.ncl",
+  "rbac.authorization.k8s.io/v1/RoleBinding" = import "contracts/upstream/v1.34.0/rolebinding-rbac-v1.ncl",
+  "rbac.authorization.k8s.io/v1/ClusterRole" = import "contracts/upstream/v1.34.0/clusterrole-rbac-v1.ncl",
+  "rbac.authorization.k8s.io/v1/ClusterRoleBinding" = import "contracts/upstream/v1.34.0/clusterrolebinding-rbac-v1.ncl",
+  "cert-manager.io/v1/Issuer" = cert_manager.Issuer,
+  "cert-manager.io/v1/Certificate" = cert_manager.Certificate,
 } in
 let Resource = std.contract.custom (fun label resource =>
   if !(std.is_record resource) then
@@ -32,6 +39,7 @@ let Resource = std.contract.custom (fun label resource =>
     ingressClass | Nullable String,
     storageClass | Nullable String,
     networkPolicy | Bool,
+    certManagerVersion | String | optional,
   },
   resources | Array Resource,
 }

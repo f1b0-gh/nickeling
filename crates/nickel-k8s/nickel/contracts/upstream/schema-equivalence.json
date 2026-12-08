@@ -142,6 +142,62 @@
       },
       "byte_identical": true,
       "json_identical": true
+    },
+    "role-rbac-v1": {
+      "v1.34.0": {
+        "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/0fef34d97af594eec495ec49cd5b2a349e4a557f/v1.34.0-standalone-strict/role-rbac-v1.json",
+        "sha256": "dfe8fb03b1642f985b57b12edd1727b6867c13ed4b6761ef81bdd51b1d236711",
+        "bytes": 18914
+      },
+      "v1.34.1": {
+        "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/86d045595d3f93b703bbf439cf9eb4bd6830d58f/v1.34.1-standalone-strict/role-rbac-v1.json",
+        "sha256": "dfe8fb03b1642f985b57b12edd1727b6867c13ed4b6761ef81bdd51b1d236711",
+        "bytes": 18914
+      },
+      "byte_identical": true,
+      "json_identical": true
+    },
+    "rolebinding-rbac-v1": {
+      "v1.34.0": {
+        "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/0fef34d97af594eec495ec49cd5b2a349e4a557f/v1.34.0-standalone-strict/rolebinding-rbac-v1.json",
+        "sha256": "87ab620d0adddcd2803b92357fce2854af752326df8c5408a7588aae98b3031d",
+        "bytes": 18555
+      },
+      "v1.34.1": {
+        "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/86d045595d3f93b703bbf439cf9eb4bd6830d58f/v1.34.1-standalone-strict/rolebinding-rbac-v1.json",
+        "sha256": "87ab620d0adddcd2803b92357fce2854af752326df8c5408a7588aae98b3031d",
+        "bytes": 18555
+      },
+      "byte_identical": true,
+      "json_identical": true
+    },
+    "clusterrole-rbac-v1": {
+      "v1.34.0": {
+        "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/0fef34d97af594eec495ec49cd5b2a349e4a557f/v1.34.0-standalone-strict/clusterrole-rbac-v1.json",
+        "sha256": "0777f91c4fa08bd3989b6db8c59dad0429a63dec8f59e883ff55c947a14d0d5f",
+        "bytes": 22676
+      },
+      "v1.34.1": {
+        "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/86d045595d3f93b703bbf439cf9eb4bd6830d58f/v1.34.1-standalone-strict/clusterrole-rbac-v1.json",
+        "sha256": "0777f91c4fa08bd3989b6db8c59dad0429a63dec8f59e883ff55c947a14d0d5f",
+        "bytes": 22676
+      },
+      "byte_identical": true,
+      "json_identical": true
+    },
+    "clusterrolebinding-rbac-v1": {
+      "v1.34.0": {
+        "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/0fef34d97af594eec495ec49cd5b2a349e4a557f/v1.34.0-standalone-strict/clusterrolebinding-rbac-v1.json",
+        "sha256": "e2d0471b444cf7ea4fd69d7eba1b16e06215503bfbc650450c2b6ad9b40f863c",
+        "bytes": 18417
+      },
+      "v1.34.1": {
+        "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/86d045595d3f93b703bbf439cf9eb4bd6830d58f/v1.34.1-standalone-strict/clusterrolebinding-rbac-v1.json",
+        "sha256": "e2d0471b444cf7ea4fd69d7eba1b16e06215503bfbc650450c2b6ad9b40f863c",
+        "bytes": 18417
+      },
+      "byte_identical": true,
+      "json_identical": true
     }
   }
 }

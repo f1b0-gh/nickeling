@@ -315,3 +315,94 @@ fn claim_templates_obey_storage_capabilities() -> Result<(), Box<dyn Error>> {
     }
     Ok(())
 }
+
+#[test]
+fn renders_namespaced_and_cluster_rbac_with_matching_api_versions() -> Result<(), Box<dyn Error>> {
+    let source = r#"
+let p = import "/libraries/nickel-k8s/profiles.ncl" in
+let api = "rbac.authorization.k8s.io/v1" in
+let rbac_rules = [{apiGroups = [""], resources = ["serviceaccounts/token"], verbs = ["create"]}] in
+let binding_subjects = [{kind = "ServiceAccount", name = "cert-manager", namespace = "cert-manager"}] in
+let ref = fun ref_kind ref_name => {apiGroup = "rbac.authorization.k8s.io", kind = ref_kind, name = ref_name} in
+{target = p.kubernetes {}, resources = [
+  {apiVersion = api, kind = "Role", metadata = {name = "issuer", namespace = "demo"}, rules = rbac_rules},
+  {apiVersion = api, kind = "RoleBinding", metadata = {name = "issuer", namespace = "demo"}, subjects = binding_subjects, roleRef = ref "Role" "issuer"},
+  {apiVersion = api, kind = "ClusterRole", metadata = {name = "token-review"}, rules = rbac_rules},
+  {apiVersion = api, kind = "ClusterRoleBinding", metadata = {name = "token-review"}, subjects = binding_subjects, roleRef = ref "ClusterRole" "token-review"},
+]}"#;
+    let (_temp, request) = config(source)?;
+    let manifest = render(&request, None)?;
+    let items = manifest["items"].as_array().ok_or("items missing")?;
+    assert_eq!(items.len(), 4);
+    assert_eq!(items[0]["kind"], "ClusterRole");
+    assert!(items[0]["metadata"].get("namespace").is_none());
+    assert_eq!(items[2]["metadata"]["namespace"], "demo");
+    assert_eq!(items[3]["subjects"][0]["namespace"], "cert-manager");
+
+    for invalid in [
+        source.replace(
+            "name = \"token-review\"}",
+            "name = \"token-review\", namespace = \"demo\"}",
+        ),
+        source.replace(
+            "name = \"issuer\", namespace = \"demo\"",
+            "name = \"issuer\"",
+        ),
+        source.replace("verbs = [\"create\"]", "verbs = [42]"),
+        source.replace(
+            "rbac.authorization.k8s.io/v1",
+            "rbac.authorization.k8s.io/v1beta1",
+        ),
+    ] {
+        fs::write(&request.config, invalid)?;
+        assert!(render(&request, None).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn renders_vault_issuer_and_client_certificate_for_explicit_cert_manager_version(
+) -> Result<(), Box<dyn Error>> {
+    let source = r#"
+let p = import "/libraries/nickel-k8s/profiles.ncl" in
+let api = "cert-manager.io/v1" in
+{target = p.kubernetes {certManagerVersion = "v1.21.3"}, resources = [
+  {apiVersion = api, kind = "Issuer", metadata = {name = "vault", namespace = "demo"}, spec = {vault = {
+    server = "https://vault.demo.svc.cluster.local", path = "pki/sign/client",
+    caBundleSecretRef = {name = "vault-transport-ca", key = "ca.crt"},
+    auth = {kubernetes = {mountPath = "/v1/auth/kubernetes", role = "client", serviceAccountRef = {name = "issuer-login"}}},
+  }}},
+  {apiVersion = api, kind = "Certificate", metadata = {name = "client", namespace = "demo"}, spec = {
+    secretName = "client-tls", issuerRef = {group = "cert-manager.io", kind = "Issuer", name = "vault"},
+    dnsNames = ["client.demo.svc.cluster.local"], usages = ["digital signature", "client auth"],
+    duration = "1h", renewBefore = "15m", privateKey = {algorithm = "ECDSA", size = 384, rotationPolicy = "Always"},
+    encodeUsagesInRequest = false,
+  }},
+]}"#;
+    let (_temp, request) = config(source)?;
+    let manifest = render(&request, None)?;
+    assert_eq!(manifest["items"][0]["spec"]["secretName"], "client-tls");
+    assert_eq!(
+        manifest["items"][1]["spec"]["vault"]["auth"]["kubernetes"]["role"],
+        "client"
+    );
+    assert_eq!(
+        serde_json::to_value(lock(&request)?.target)?["certManagerVersion"],
+        "v1.21.3"
+    );
+    for invalid in [
+        source.replace("certManagerVersion = \"v1.21.3\"", ""),
+        source.replace("v1.21.3", "v1.2.0"),
+        source.replace("https://vault", "http://vault"),
+        source.replace(
+            "caBundleSecretRef = {",
+            "token = \"inline\", caBundleSecretRef = {",
+        ),
+        source.replace("size = 384", "size = \"384\""),
+        source.replace("kind = \"Issuer\", name", "kind = \"ClusterIssuer\", name"),
+    ] {
+        fs::write(&request.config, invalid)?;
+        assert!(render(&request, None).is_err());
+    }
+    Ok(())
+}

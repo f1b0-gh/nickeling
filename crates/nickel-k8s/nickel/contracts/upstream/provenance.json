@@ -18,7 +18,11 @@
     "persistentvolumeclaim-v1.ncl": "7b2f9bfe1f2be0e60bf557976120d7a03e9b8edaf2994d93c62fd8737a75cc6a",
     "service-v1.ncl": "10eba0acde50e7f8570c4097f591572041a159900599fa48eadaa2ea60829267",
     "serviceaccount-v1.ncl": "05f1274f07e17af61f7547143b1ec905d59a5bf20b6818350412e58e23ab8d6a",
-    "statefulset-apps-v1.ncl": "d2c7a0c320619b0e1c32f91903e1059c07da3eb1ab16ca2cb07d1036127be8b1"
+    "statefulset-apps-v1.ncl": "d2c7a0c320619b0e1c32f91903e1059c07da3eb1ab16ca2cb07d1036127be8b1",
+    "role-rbac-v1.ncl": "580fe5a645155ba9037752e7c9da45c7c549afaa1b8d16aeb9b8ca58550372f4",
+    "rolebinding-rbac-v1.ncl": "c2e1fe2e0d02bc2366a34201333559b3555f5750decf85410d8fd24761902ee1",
+    "clusterrole-rbac-v1.ncl": "4b7a34f00c7ac9189b8efb610383084af6ae0faf03e13551d87fb9f102a17a4e",
+    "clusterrolebinding-rbac-v1.ncl": "ae1f9382d819d272a4ea2c8b03b27f045004b40b84f24c40164afc023ff0d8ca"
   },
   "license_sha256": "53f230653e0655fca6997a6f4bfae6416874a9f20782513c7ed77428510690e6"
 }

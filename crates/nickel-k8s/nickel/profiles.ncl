@@ -4,6 +4,7 @@ let capabilities = {
   ingressClass | Nullable String | default = null,
   storageClass | Nullable String | default = null,
   networkPolicy | Bool | default = false,
+  certManagerVersion | String | optional,
 } in
 {
   kubernetes = fun available => capabilities & available & {

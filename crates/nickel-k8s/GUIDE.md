@@ -90,7 +90,7 @@ of existing Secrets. The local-path example does not provide replicated storage.
 
 These are reproducible compatibility baselines, not recommendations to install
 old releases. Unsupported combinations fail; no latest-version resolution or
-implicit fallback occurs. The selected ten JSON schemas are byte-identical
+implicit fallback occurs. The selected fourteen Kubernetes JSON schemas are byte-identical
 between 1.34.0 and 1.34.1 at the pinned upstream source revisions, recorded in
 `nickel/contracts/upstream/schema-equivalence.json`. There is no k3s 1.34.0
 release. The profile records `kubernetesVersion` and `schemaVersion` separately.
@@ -101,17 +101,25 @@ including its required `.js2n-lib`. Revision, per-file SHA-256 and license are
 retained in `nickel/contracts/upstream/`. Extending versions or kinds requires
 an explicit reviewed bundle update.
 
-Supported kinds: Namespace, ConfigMap, Service, ServiceAccount,
-PersistentVolumeClaim, Deployment, StatefulSet, Job, Ingress and NetworkPolicy.
+Built-in kinds include Namespace, ConfigMap, Service, ServiceAccount,
+PersistentVolumeClaim, Deployment, StatefulSet, Job, Ingress, NetworkPolicy and
+the four `rbac.authorization.k8s.io/v1` kinds. Role and RoleBinding require an
+explicit namespace. ClusterRole and ClusterRoleBinding require cluster scope.
+
 For a one-shot Job, supply the pod template and let Kubernetes default the
 completion settings. A parallel Job can set `completions`, `parallelism` and
-`completionMode` in its own manifest. Submit the rendered Job with
-`kubectl create -f`. The `nickel-plane` Kubernetes adapter handles the original
-nine kinds.
-Unknown kinds, CRDs (including HelmChart/HelmChartConfig), malformed identities,
-duplicate resource identities and missing namespaces are rejected. Bundles are
-limited to 256 resources. Additional Kubernetes admission constraints and
-controller-specific behavior remain the API server's responsibility.
+`completionMode` in its manifest. Submit the rendered Job with `kubectl create -f`.
+
+Set `certManagerVersion = "v1.21.3"` in the target to compile the Factory Vault
+Issuer and client Certificate profiles. These contracts cover a namespaced
+Vault Issuer using Kubernetes authentication and Secret references, and a
+Certificate referencing a namespaced Issuer. Declare the cert-manager release
+installed on the cluster. [cert-manager v1.21.3](https://github.com/cert-manager/cert-manager/releases/tag/v1.21.3)
+
+The compiler rejects unsupported kinds, malformed identities and duplicate
+resource identities. Bundles are limited to 256 resources. The target API
+server checks Kubernetes admission and controller behavior. The execution
+adapter's existing allowlist governs which objects it can manage.
 
 ## Evaluation and verification
 

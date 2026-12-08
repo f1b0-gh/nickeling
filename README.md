@@ -181,9 +181,9 @@ proposed operations; `apply` requires a specific operation and refuses stale
 plans. By default, an instance only observes resources and retains them when
 removed from management.
 
-The Kubernetes compiler in this checkout adds Jobs to the nine resource kinds
-in the 0.1.0 release. CRDs and Secret
-objects are rejected. OpenTofu compilation excludes modules and provisioners.
+The Kubernetes compiler supports Jobs, RBAC and opt-in cert-manager profiles.
+It rejects CRD definitions and Secret objects. OpenTofu compilation excludes
+modules and provisioners.
 See each component's guide for supported inputs and execution limits.
 
 ## Development
