@@ -92,6 +92,83 @@ fn pinned_opentofu_validates_plans_and_resolves_local_expressions() -> Result<()
 }
 
 #[test]
+fn pinned_opentofu_checks_compiled_variable_values() -> Result<(), Box<dyn Error>> {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let temp = tempfile::tempdir()?;
+    fs::create_dir(temp.path().join("home"))?;
+    fs::write(
+        temp.path().join("empty.tfrc"),
+        "disable_checkpoint = true\n",
+    )?;
+    let input = temp.path().join("input");
+    fs::create_dir(&input)?;
+    let config = input.join("main.ncl");
+    fs::write(
+        &config,
+        r#"
+        let tf = import "/libraries/nickel-tf/expressions.ncl" in
+        {
+          variable.recipient = { type = "string", default = "review-qa", validation = [
+            { condition = tf.expr "contains([\"review-qa\", \"provision-qa\"], var.recipient)", error_message = "Select ${reviewed_recipient}." },
+            { condition = tf.expr "startswith(var.recipient, \"review-\")", error_message = "The reviewer role is required." },
+          ] },
+          output.recipient.value = tf.ref ["var", "recipient"],
+        }
+        "#,
+    )?;
+    let bundle = temp.path().join("bundle");
+    bundle::import_schema(
+        &root.join("examples/local/schema.json"),
+        &root.join("examples/local/selection.json"),
+        None,
+        &bundle,
+    )?;
+    let rendered = render(
+        &Request {
+            config,
+            resources: root,
+            bundle,
+        },
+        None,
+    )?;
+    files::publish_json(&temp.path().join("main.tf.json"), &rendered, false)?;
+    tofu(
+        temp.path(),
+        &["init", "-backend=false", "-input=false", "-no-color"],
+    )?;
+    tofu(temp.path(), &["plan", "-input=false", "-no-color"])?;
+    let refused = tofu(
+        temp.path(),
+        &[
+            "plan",
+            "-input=false",
+            "-no-color",
+            "-var=recipient=other-pp",
+        ],
+    );
+    let error = refused
+        .err()
+        .ok_or("OpenTofu accepted an unapproved recipient")?
+        .to_string();
+    assert!(error.contains("Select ${reviewed_recipient}."), "{error}");
+    let refused = tofu(
+        temp.path(),
+        &[
+            "plan",
+            "-input=false",
+            "-no-color",
+            "-var=recipient=provision-qa",
+        ],
+    );
+    let error = refused
+        .err()
+        .ok_or("OpenTofu accepted the wrong role")?
+        .to_string();
+    assert!(error.contains("The reviewer role is required."), "{error}");
+    Ok(())
+}
+
+#[test]
 fn pinned_external_local_provider_uses_native_readonly_lock() -> Result<(), Box<dyn Error>> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let temp = tempfile::tempdir()?;

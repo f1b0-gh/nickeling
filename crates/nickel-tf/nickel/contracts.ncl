@@ -34,6 +34,12 @@ let ValueContract = fun Contract => std.contract.custom (fun label item =>
     else 'Error { message = "Invalid __nickel_tf marker kind; use tf.literal for reserved-shaped data" }
   else std.contract.check Contract label item
 ) in
+let Expression = {
+  __nickel_tf | {
+    kind | std.contract.from_predicate (fun kind => kind == "expression"),
+    source | NonEmptyString,
+  },
+} in
 let rec Static = std.contract.custom (fun label item =>
   if std.is_record item && std.record.has_field "__nickel_tf" item then
     let checked = std.contract.apply { __nickel_tf | { kind | String, value | Dyn } } label item in
@@ -139,6 +145,7 @@ let OwnedInstance = fun owner inferred Contract Meta names => std.contract.custo
     description | String | optional,
     sensitive | Bool | optional,
     nullable | Bool | optional,
+    validation | Array { condition | Expression, error_message | ValueContract String } | optional,
   },
   Output = {
     value | ValueContract Dyn,

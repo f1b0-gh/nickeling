@@ -143,6 +143,22 @@ expression/literal shape. Static labels, descriptions and variable defaults have
 separate rendering rules. OpenTofu validates the syntax and result types of HCL
 expressions during validate/plan; an offline check cannot establish those.
 
+### Variable validation
+
+A variable can declare a `validation` array. Use `tf.expr` for each condition.
+The error message can be a string or an explicit expression. OpenTofu
+evaluates the condition at plan time and displays the message if it fails.
+
+```nickel
+variable.recipient = {
+  type = "string",
+  validation = [{
+    condition = tf.expr "var.recipient == \"review-qa\"",
+    error_message = "Select the reviewed QA recipient.",
+  }],
+},
+```
+
 ## Scope and boundaries
 
 The initial compiler supports provider/resource/data schemas, primitive and
