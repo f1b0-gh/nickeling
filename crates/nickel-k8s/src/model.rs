@@ -24,6 +24,8 @@ pub struct Target {
     pub ingress_class: Option<String>,
     pub storage_class: Option<String>,
     pub network_policy: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cert_manager_version: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -51,6 +53,13 @@ fn dns_name(value: &str, max: usize, subdomain: bool) -> bool {
                     .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
         })
         && (subdomain || !value.contains('.'))
+}
+
+fn rbac_name(name: &str) -> bool {
+    !name.is_empty()
+        && !matches!(name, "." | "..")
+        && !name.contains(['/', '%'])
+        && !name.chars().any(char::is_control)
 }
 
 fn string<'a>(value: &'a Value, field: &str) -> Result<&'a str> {
@@ -122,6 +131,13 @@ pub(crate) fn normalize(mut bundle: Bundle) -> Result<(Target, Value)> {
         bundle.resources.len() <= 256,
         "Maximum 256 resources per bundle",
     )?;
+    require(
+        target
+            .cert_manager_version
+            .as_deref()
+            .is_none_or(|version| version == "v1.21.3"),
+        "Supported cert-manager version: v1.21.3",
+    )?;
     let mut identities = BTreeSet::new();
     for resource in &bundle.resources {
         let api = string(resource, "apiVersion")?;
@@ -133,6 +149,10 @@ pub(crate) fn normalize(mut bundle: Bundle) -> Result<(Target, Value)> {
                 "v1"
             }
             "NetworkPolicy" | "Ingress" => "networking.k8s.io/v1",
+            "Issuer" | "Certificate" => "cert-manager.io/v1",
+            "Role" | "RoleBinding" | "ClusterRole" | "ClusterRoleBinding" => {
+                "rbac.authorization.k8s.io/v1"
+            }
             _ => {
                 return Err(Error::InvalidInput {
                     message: format!("Unsupported resource kind: {kind}"),
@@ -146,16 +166,18 @@ pub(crate) fn normalize(mut bundle: Bundle) -> Result<(Target, Value)> {
         let meta = &resource["metadata"];
         let name = string(meta, "name")?;
         let label = matches!(kind, "Namespace" | "Service");
-        require(
+        let valid_name = if api == "rbac.authorization.k8s.io/v1" {
+            rbac_name(name)
+        } else {
             dns_name(name, if label { 63 } else { 253 }, !label)
                 && (kind != "Service"
-                    || name.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)),
-            format!("Invalid {kind} name: {name}"),
-        )?;
-        let namespace = if kind == "Namespace" {
+                    || name.as_bytes().first().is_some_and(u8::is_ascii_alphabetic))
+        };
+        require(valid_name, format!("Invalid {kind} name: {name}"))?;
+        let namespace = if matches!(kind, "Namespace" | "ClusterRole" | "ClusterRoleBinding") {
             require(
                 meta.get("namespace").is_none(),
-                "Namespace resources cannot have metadata.namespace",
+                format!("{kind} resources cannot have metadata.namespace"),
             )?;
             ""
         } else {
@@ -200,6 +222,21 @@ pub(crate) fn normalize(mut bundle: Bundle) -> Result<(Target, Value)> {
             }
             "PersistentVolumeClaim" => storage_class(&resource["spec"], target)?,
             "Deployment" | "StatefulSet" | "Job" => workload_claims(resource, target)?,
+            "Issuer" | "Certificate" => require(
+                target.cert_manager_version.is_some(),
+                "Declare the installed certManagerVersion for cert-manager resources",
+            )?,
+            "RoleBinding" | "ClusterRoleBinding" => {
+                let role = &resource["roleRef"];
+                let role_kind = string(role, "kind")?;
+                require(
+                    string(role, "apiGroup")? == "rbac.authorization.k8s.io"
+                        && (role_kind == "ClusterRole"
+                            || (kind == "RoleBinding" && role_kind == "Role"))
+                        && rbac_name(string(role, "name")?),
+                    format!("Invalid roleRef for {kind}"),
+                )?;
+            }
             "NetworkPolicy" => require(
                 target.network_policy,
                 "Declare networkPolicy capability before generating policies",
