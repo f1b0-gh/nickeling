@@ -1,2 +1,8 @@
 [build]
 jobs = 2
+
+[registry]
+default = "kellnr"
+
+[registries.kellnr]
+credential-provider = ["cargo:token"]
