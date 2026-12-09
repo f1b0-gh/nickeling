@@ -138,8 +138,7 @@ and successful current observations; failed, retained or superseded outputs
 cannot satisfy them. OpenTofu expressions within one stack remain symbolic.
 
 Sensitive outputs are omitted from public values and represented by protected
-references. Plaintext cross-unit transfer of sensitive outputs is rejected;
-a secret-store integration is a future extension. Mark Kubernetes output
+references. Plaintext cross-unit transfer of sensitive outputs is rejected. Mark Kubernetes output
 selections sensitive when appropriate. Raw credentials must never be embedded
 in instance parameters, configuration or ordinary outputs.
 

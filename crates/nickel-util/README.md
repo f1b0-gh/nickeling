@@ -49,7 +49,7 @@ cargo test -p nickel-util --locked
 ```
 
 Evaluation requires the native tools listed in the
-[development guide](https://github.com/f1b0-gh/nickeling/blob/main/docs/development.md). Using the JSON or file
+[development guide](https://github.com/f1b0-gh/nickeling/blob/05cae8306879dc2f9ca699525de5e2904b32fd42/docs/development.md). Using the JSON or file
 primitives does not require running Nickel.
 
 ## Guarantees and limits
@@ -60,4 +60,6 @@ modules. It exposes no network, host secrets or daemon sockets. An incompatible
 host must cause a refusal. Each consumer remains responsible for its application
 policy and execution permissions.
 
-[Workspace overview](https://github.com/f1b0-gh/nickeling/blob/main/README.md) · [Source](https://github.com/f1b0-gh/nickeling/blob/main/crates/nickel-util/src/lib.rs)
+[Workspace overview](https://github.com/f1b0-gh/nickeling/blob/05cae8306879dc2f9ca699525de5e2904b32fd42/README.md) · [Source](https://github.com/f1b0-gh/nickeling/blob/05cae8306879dc2f9ca699525de5e2904b32fd42/crates/nickel-util/src/lib.rs)
+
+[Published source](https://github.com/f1b0-gh/nickeling/tree/05cae8306879dc2f9ca699525de5e2904b32fd42/crates/nickel-util) · [0.1.0 archive checksum](https://crates.io/api/v1/crates/nickel-util/0.1.0)

@@ -103,6 +103,8 @@ The complete example is
 [`composed-configmap.ncl`](crates/nickel-k8s/examples/composed-configmap.ncl).
 The `/libraries/` imports refer to libraries mounted by the confined evaluator.
 
+The [release record](docs/releases.md) lists the exact source commit and crates.io checksum for each of the four published packages.
+
 ## Installation and resources
 
 All four crates are available at version **0.1.0** on crates.io. Choose the
