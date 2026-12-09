@@ -14,7 +14,7 @@ OpenTofu expressions and locks the inputs used to produce the result.
 Install version 0.1.0 from crates.io:
 
 ```sh
-cargo install nickel-tf --version 0.1.0 --locked
+cargo install --registry crates-io nickel-tf --version 0.1.0 --locked
 ```
 
 The executable needs matching trusted Nickel/Nix resources; see

@@ -14,7 +14,7 @@ application modules. Compilation needs no cluster; deployment is a separate step
 Install version 0.1.0 from crates.io:
 
 ```sh
-cargo install nickel-k8s --version 0.1.0 --locked
+cargo install --registry crates-io nickel-k8s --version 0.1.0 --locked
 ```
 
 The executable needs matching trusted Nickel/Nix resources; see

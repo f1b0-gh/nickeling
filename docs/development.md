@@ -83,8 +83,8 @@ Before publishing, require the native and kind CI jobs to pass on the release
 revision and verify the actual Cargo archives from a clean checkout:
 
 ```sh
-cargo package --workspace --all-features --locked
-cargo publish --workspace --dry-run --locked
+cargo package --registry crates-io --workspace --all-features --locked
+cargo publish --registry crates-io --workspace --dry-run --locked
 ```
 
 Use the pinned development shell and the existing Cargo lockfile. Workspace
@@ -115,7 +115,7 @@ resources from a recorded source revision:
 
 The crates.io archives include these resources, examples and license notices.
 A CLI can be installed with, for example,
-`cargo install nickel-k8s --version 0.1.0 --locked`. To obtain its matching
+`cargo install --registry crates-io nickel-k8s --version 0.1.0 --locked`. To obtain its matching
 resources without a repository checkout:
 
 ```sh
@@ -182,3 +182,17 @@ sibling checkouts with explicit, versioned acquisition or packaging. Record any
 remaining cross-project dependency and its portability work. Do not silently
 change dependency sources or claim an independent checkout was verified without
 running that check.
+
+## Cargo registry selection
+
+Cargo defaults to the `kellnr` alias for registry commands in this checkout.
+Set `CARGO_REGISTRIES_KELLNR_INDEX` to your environment's Cargo index URL
+(for a sparse index, include the `sparse+` prefix and the trailing slash).
+The index can also be set in the operator's Cargo configuration under
+`[registries.kellnr]`. Supply the token for that registry through the
+runner's credentials. Public dependencies continue to resolve from crates.io.
+
+Use `--registry crates-io` for public package checks and installs.
+After a release is verified on Kellnr, maintainers can separately publish
+the selected package and version from the same commit using
+`cargo publish -p PACKAGE --registry crates-io`.

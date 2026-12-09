@@ -14,7 +14,7 @@ adapters. Both compilers remain usable without the controller.
 Install version 0.1.0 from crates.io:
 
 ```sh
-cargo install nickel-plane --version 0.1.0 --locked
+cargo install --registry crates-io nickel-plane --version 0.1.0 --locked
 ```
 
 The executable needs matching trusted Nickel/Nix resources; see

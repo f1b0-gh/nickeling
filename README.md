@@ -114,11 +114,11 @@ Nix, Bubblewrap, `prlimit` and unprivileged user namespaces.
 
 | Component | Install from crates.io |
 | --- | --- |
-| [Kubernetes compiler](https://crates.io/crates/nickel-k8s/0.1.0) | `cargo install nickel-k8s --version '=0.1.0' --locked` |
-| [OpenTofu compiler](https://crates.io/crates/nickel-tf/0.1.0) | `cargo install nickel-tf --version '=0.1.0' --locked` |
-| [Controller with both adapters](https://crates.io/crates/nickel-plane/0.1.0) | `cargo install nickel-plane --version '=0.1.0' --locked` |
-| Kubernetes-only controller | `cargo install nickel-plane --version '=0.1.0' --locked --no-default-features --features cli,kubernetes` |
-| OpenTofu-only controller | `cargo install nickel-plane --version '=0.1.0' --locked --no-default-features --features cli,opentofu` |
+| [Kubernetes compiler](https://crates.io/crates/nickel-k8s/0.1.0) | `cargo install --registry crates-io nickel-k8s --version '=0.1.0' --locked` |
+| [OpenTofu compiler](https://crates.io/crates/nickel-tf/0.1.0) | `cargo install --registry crates-io nickel-tf --version '=0.1.0' --locked` |
+| [Controller with both adapters](https://crates.io/crates/nickel-plane/0.1.0) | `cargo install --registry crates-io nickel-plane --version '=0.1.0' --locked` |
+| Kubernetes-only controller | `cargo install --registry crates-io nickel-plane --version '=0.1.0' --locked --no-default-features --features cli,kubernetes` |
+| OpenTofu-only controller | `cargo install --registry crates-io nickel-plane --version '=0.1.0' --locked --no-default-features --features cli,opentofu` |
 
 To install from a source checkout instead, use
 `cargo install --path crates/nickel-k8s --locked` (or the other crate's path),
