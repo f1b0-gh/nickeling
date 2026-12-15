@@ -216,3 +216,5 @@ versions reproducible; it does not establish that they are free of vulnerabiliti
 
 [Apache-2.0](LICENSE). Third-party contracts and schemas retain their licenses
 and notices in their respective directories.
+
+[Rust crate reference](docs/rust-crates.md)
