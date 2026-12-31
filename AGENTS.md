@@ -38,12 +38,3 @@ Keep maintained instructions and documentation in English.
 ## Review user documentation
 
 Check user-facing examples, defaults and prerequisites against the archive for the named release. Verify its registry checksum and source tag or packaged commit. Identify checkout-only features and the revision used for benchmarks. Follow documentation links from the packaged README as well as from the repository. Keep contributor work plans outside user guides, websites and distributed packages. Retain dated measurements, limitations and reproducible contracts with their evidence.
-
-## Antislop
-
-Before completing code changes, run the pinned Antislop tool and policy from
-the Lo checkout at `~/codex/lo` or its local equivalent
-(`scripts/check-antislop.py` and `config/antislop.json`).
-Adapt the file selection to scan all changed source and test files.
-Review findings in context, fix relevant issues, and explain false positives.
-Report an unavailable tool or an unfinished scan instead of claiming a pass.
