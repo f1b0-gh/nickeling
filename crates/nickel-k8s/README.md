@@ -11,10 +11,10 @@ application modules. Compilation needs no cluster; deployment is a separate step
 
 ## Install
 
-Install from the root of the [0.1.2 checkout](https://github.com/f1b0-gh/nickeling/tree/v0.1.2).
+Install version 0.1.2 from crates.io.
 
 ```sh
-cargo install --path crates/nickel-k8s --locked
+cargo install --registry crates-io nickel-k8s --version '=0.1.2' --locked
 ```
 
 The executable needs matching trusted Nickel/Nix resources; see
@@ -64,6 +64,6 @@ see [nickel-plane](https://github.com/f1b0-gh/nickeling/blob/v0.1.2/crates/nicke
 Use `default-features = false` for the Rust API without Clap.
 The [guide](https://github.com/f1b0-gh/nickeling/blob/v0.1.2/crates/nickel-k8s/GUIDE.md) covers versions, limits and resource composition.
 
-[Published source](https://github.com/f1b0-gh/nickeling/tree/v0.1.2/crates/nickel-k8s)
+[Published source](https://github.com/f1b0-gh/nickeling/tree/v0.1.2/crates/nickel-k8s) · [0.1.2 archive checksum](https://crates.io/api/v1/crates/nickel-k8s/0.1.2)
 
 [Architecture](ARCHITECTURE.md)
