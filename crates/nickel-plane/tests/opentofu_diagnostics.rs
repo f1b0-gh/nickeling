@@ -17,6 +17,17 @@ show) if [ "$MODE" = show ]; then printf 'sensitive-state-invalid-json';printf '
       printf '{"values":{"root_module":{"resources":[]}}}';exit 0 ;;
 esac
 printf '{"type":"version","ui":"1.2","tofu":"1.13.2"}\n'
+if [ "$1" = apply ] && [ "$MODE" = interrupt ]; then
+  trap 'head -c 262144 /dev/zero >&2; printf unlocked > cleanup; exit 0' INT
+  sleep 12 & wait
+fi
+if [ "$1" = apply ] && [ "$MODE" = overflow ]; then
+  trap 'printf unlocked > cleanup; exit 0' INT
+  while :; do printf '%08192d' 0; done
+fi
+if [ "$1" = plan ] && [ "$MODE" = drift ]; then
+  for arg in "$@"; do case "$arg" in -detailed-exitcode) exit 2;; esac; done
+fi
 if [ "$MODE" = timeout ] && [ "$1" = init ]; then printf 'provider-private-marker' >&2; sleep 10; exit 0;fi
 if [ "$MODE" = warnings ] && [ "$1" = init ]; then printf '{"type":"diagnostic","diagnostic":{"severity":"warning","summary":"provider-private-marker"}}\n';exit 0;fi
 if [ "$1" = "$MODE" ]; then
@@ -65,6 +76,7 @@ fn backend(root: &Path, mode: &str, enabled: bool) -> Result<OpenTofu> {
         credentials: Some(credentials),
         backend_config: None,
         timeout_seconds: 2,
+        apply_timeout_seconds: if mode == "interrupt" { 1 } else { 60 },
         private_diagnostics: enabled,
     })
 }
@@ -161,6 +173,7 @@ fn pinned_native_invalid_input_produces_safe_category_and_private_json() -> Resu
         stack: "fixture".into(),
         credentials: Some(credentials),
         backend_config: None,
+        apply_timeout_seconds: 60,
         timeout_seconds: 30,
         private_diagnostics: true,
     })?;
@@ -279,6 +292,50 @@ fn timeout_spawn_and_warning_only_commands_keep_safe_failure_semantics() -> Resu
                 1
             );
         }
+    }
+    Ok(())
+}
+
+#[test]
+fn apply_limits_allow_cleanup_and_preserve_the_original_failure() -> Result<()> {
+    for mode in ["interrupt", "overflow"] {
+        let dir = tempfile::tempdir()?;
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700))?;
+        let mut engine = backend(dir.path(), mode, false)?;
+        let c = context(dir.path())?;
+        let observed = engine.observe(&c)?;
+        let plan = engine.prepare_change(&c, &observed, "limited")?;
+        let message = engine.execute_change(&c, &plan).unwrap_err().to_string();
+        let cause = if mode == "interrupt" {
+            "timeout after 1s"
+        } else {
+            "capture limit"
+        };
+        assert!(message.contains(cause), "{message}");
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("cleanup"))?,
+            "unlocked"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn observation_detects_drift_without_a_second_show_or_a_saved_plan() -> Result<()> {
+    for (mode, drift) in [("idle", false), ("drift", true)] {
+        let dir = tempfile::tempdir()?;
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700))?;
+        let mut engine = backend(dir.path(), mode, false)?;
+        let observed = engine.observe(&context(dir.path())?)?;
+        assert_eq!(observed.drifted, drift);
+        assert!(!dir.path().join("observation.tfplan").exists());
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("calls"))?
+                .lines()
+                .filter(|s| *s == "show")
+                .count(),
+            1
+        );
     }
     Ok(())
 }

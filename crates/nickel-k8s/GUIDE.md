@@ -7,6 +7,11 @@ profile lives in this package and shares the same application modules.
 This first version operates on public configuration for an existing cluster.
 It does not install Kubernetes, apply resources, manage nodes or upgrade hosts.
 
+The pinned contracts describe the 1.34 API. [Kubernetes 1.34 reached end of
+life on 27 October 2026](https://kubernetes.io/releases/1.34/). These profiles
+are compatibility targets for offline validation. Check manifests against a
+supported cluster and its admission policies before deployment.
+
 ## Build and use
 
 Run from the workspace root on x86_64 Linux, with Nix, Bubblewrap, `prlimit`

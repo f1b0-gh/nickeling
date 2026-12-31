@@ -1,7 +1,7 @@
 use crate::{
     backend::*,
     composition::{Compiled, CompiledUnit, Validator},
-    model::{Gate, Management, Unit},
+    model::{pointer_parts, BackendKind, Gate, Management, Unit},
     require,
     store::Store,
     Error, Result,
@@ -118,6 +118,40 @@ fn satisfies(state: &UnitState, revision: &str, gate: Gate) -> bool {
         && !state.retained
         && (gate == Gate::Applied || state.readiness == Readiness::Ready)
 }
+fn contains_marker(value: &Value) -> bool {
+    match value {
+        Value::Array(items) => items.iter().any(contains_marker),
+        Value::Object(fields) => {
+            fields.contains_key("__nickel_tf") || fields.values().any(contains_marker)
+        }
+        _ => false,
+    }
+}
+
+fn bound_value(unit: &Unit, destination: &str, value: &Value) -> Result<Value> {
+    if unit.backend != BackendKind::OpenTofu || !contains_marker(value) {
+        return Ok(value.clone());
+    }
+    // A literal marker only has meaning in an argument. At a block boundary
+    // it could become a label, exposing its payload to expression rendering.
+    let parts = pointer_parts(destination)?;
+    let argument = match parts.first().map(String::as_str) {
+        Some("resource" | "data") => parts.len() >= 4,
+        Some("locals") => parts.len() >= 2,
+        Some("variable" | "output") => parts.len() >= 3,
+        Some("provider") => parts.get(1).is_some_and(|name| {
+            let repeated = unit.configuration["provider"][name].is_array();
+            parts.len() >= if repeated { 4 } else { 3 }
+        }),
+        _ => false,
+    };
+    require(
+        argument,
+        "OpenTofu marker-shaped output requires a value destination",
+    )?;
+    Ok(json!({"__nickel_tf":{"kind":"literal","value":value}}))
+}
+
 fn resolve(
     store: &Store,
     compiled: &Compiled,
@@ -158,7 +192,7 @@ fn resolve(
         let field = configuration
             .pointer_mut(&binding.to)
             .ok_or_else(|| Error::Invalid("Binding target disappeared".into()))?;
-        *field = value.clone();
+        *field = bound_value(unit, &binding.to, value)?;
     }
     Ok(Ok(configuration))
 }
@@ -631,8 +665,8 @@ fn remove_selected(
         let mut state = states
             .remove(&id)
             .ok_or_else(|| Error::Invalid("Missing removal state".into()))?;
-        // Read and commit unfinished creation evidence before deletion/retention
-        // shortcuts. A late unknown UID remains outside owned inventory.
+        // Recover creation evidence before deciding whether removal is complete.
+        // A late unknown UID remains outside owned inventory.
         let recovery = journal::recover_unit(store, compiled, &id, &mut state, backends, options);
         match recovery {
             Err(error) => {

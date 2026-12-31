@@ -144,3 +144,39 @@ fn reusable_compositions_enforce_inputs_and_reject_duplicate_resource_identities
     .is_err());
     Ok(())
 }
+
+#[test]
+fn deployment_projects_regular_files_and_uses_a_private_store_below_the_mount(
+) -> Result<(), Box<dyn Error>> {
+    let tmp = tempfile::tempdir()?;
+    let config = tmp.path().join("deployment.ncl");
+    fs::copy(root().join("deploy/kubernetes.ncl"), &config)?;
+    let checked = nickel_k8s::check(&nickel_k8s::Request {
+        config,
+        resources: root().parent().ok_or("parent")?.join("nickel-k8s"),
+    })?;
+    let controller = &checked.manifest["items"][0]["spec"]["template"]["spec"]["containers"][0];
+    let mounts = controller["volumeMounts"].as_array().ok_or("mounts")?;
+    for (path, key) in [
+        ("/config/instance/main.ncl", "main.ncl"),
+        ("/config/targets.json", "targets.json"),
+        ("/credentials/ca.pem", "ca.pem"),
+        ("/credentials/token", "token"),
+    ] {
+        assert!(
+            mounts
+                .iter()
+                .any(|m| m["mountPath"] == path && m["subPath"] == key && m["readOnly"] == true),
+            "{path}"
+        );
+    }
+    assert!(controller["args"]
+        .as_array()
+        .ok_or("args")?
+        .windows(2)
+        .any(|pair| pair[0] == "--store" && pair[1] == "/state/store"));
+    assert!(mounts
+        .iter()
+        .any(|m| m["mountPath"] == "/state" && m["name"] == "state"));
+    Ok(())
+}

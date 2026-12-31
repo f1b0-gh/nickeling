@@ -7,7 +7,7 @@ A configuration error can reach several environments before anyone sees the gene
 Use `nickel-util` to build tools that load, snapshot and evaluate configuration
 under explicit resource limits. Use the independent Kubernetes and OpenTofu
 compilers to turn checked configuration into manifests, or coordinate execution
-with the optional `nickel-plane` controller. Nix recipes package the controller
+with the experimental `nickel-plane` controller. Nix recipes package the controller
 and its engines as service containers.
 
 Nickel defines configuration, Rust provides the tools, and Nix supplies pinned
@@ -206,7 +206,11 @@ separate qualification.
 
 ## Project status
 
-Nickeling is under development at 0.1.0.
+The [0.1.0 archives](docs/releases.md) identify their source commit. The
+checkout keeps that version number during development. Controller changes in
+the [current guide](crates/nickel-plane/GUIDE.md) can differ from the release.
+Treat `nickel-plane` as experimental and test recovery with disposable resources
+before entrusting it with state.
 
 ## Dependencies and security advisories
 

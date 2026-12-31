@@ -31,13 +31,13 @@ Volume=%h/.config/nickel-plane:/etc/nickel-plane:ro
 EnvironmentFile=%h/.config/nickel-plane/container.env
 # Refuse an existing container with this name instead of adopting/replacing it.
 PodmanArgs=--replace=false --cidfile=%t/%N/${INVOCATION_ID}.cid --systemd=always --http-proxy=false --no-hosts
-StopTimeout=1900
+StopTimeout=4900
 
 [Service]
 Restart=on-failure
 RestartSec=5
 TimeoutStartSec=180
-TimeoutStopSec=1950
+TimeoutStopSec=4950
 
 [Install]
 WantedBy=default.target

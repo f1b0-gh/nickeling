@@ -1,6 +1,6 @@
 # nickel-plane
 
-A standalone Rust controller for typed Nickel compositions. It coordinates
+An experimental Rust controller for typed Nickel compositions. It coordinates
 optional Kubernetes and OpenTofu units, preserving each backend's native state,
 ownership and readiness semantics. Composition functions and named components
 live in `nickel-k8s` and `nickel-tf`; neither compiler depends on this controller.
@@ -11,6 +11,10 @@ The initial implementation has **local-fixture qualification**. Tests use the
 actual pinned Nickel and OpenTofu, synthetic recovery backends, and a disposable
 Kubernetes HTTP fixture. No live cluster or Proxmox VM has been qualified. The
 Proxmox example is an offline schema/render/native-validation example.
+
+This guide describes the checkout. The [published 0.1.0 guide](https://github.com/f1b0-gh/nickeling/blob/05cae8306879dc2f9ca699525de5e2904b32fd42/crates/nickel-plane/GUIDE.md)
+covers the released binary. The separate apply timeout, binding protections,
+backend field restrictions and CA bundle handling below are checkout changes.
 
 ## Build and local use
 
@@ -137,6 +141,13 @@ application health cannot be observed. Dependencies require the current revision
 and successful current observations; failed, retained or superseded outputs
 cannot satisfy them. OpenTofu expressions within one stack remain symbolic.
 
+The OpenTofu adapter treats bound values as data. It protects reserved
+`__nickel_tf` records, including nested records, with a literal marker before
+validation. Bind such values to arguments, for example `/output/example/value`.
+Patching a marker's internals or supplying marker-shaped data at a block
+boundary fails. Expressions authored in the receiving configuration retain
+their ordinary meaning.
+
 Sensitive outputs are omitted from public values and represented by protected
 references. Plaintext cross-unit transfer of sensitive outputs is rejected. Mark Kubernetes output
 selections sensitive when appropriate. Raw credentials must never be embedded
@@ -149,6 +160,10 @@ Defaults: `mode="observe"`, `deletion="retain"`, `allowDelete=false`,
 need the corresponding explicit flag. `deletion="delete"` also requires manage
 mode and `allowDelete=true`. Removing a unit follows this removal policy.
 Kubernetes object pruning inside a surviving unit requires `allowDelete`.
+An OpenTofu replacement in either order counts once under `replacements`
+and requires `allowReplace`. An additional standalone deletion requires
+`allowDelete` too. Previously prepared changes keep their recorded summaries.
+Prepare and review a new plan to use the new accounting.
 A removed instance remains tombstoned even if the service sees its source again;
 there is no automatic resurrection command. A new instance ID is a new identity.
 
@@ -192,6 +207,17 @@ Journal and saved plans are retained for diagnosis; monitor store size. Online
 compaction/garbage collection and migration between state locations are deferred.
 
 ## Backends
+
+An explicit Kubernetes CA file accepts a PEM bundle of up to 256 certificates
+within 1 MiB. During rotation, include the old and new roots, reconnect,
+then remove the old root and reconnect again. Keep keys out of the bundle.
+A changed bundle invalidates previous execution approval. The previous CA
+proof file never supplies live trust.
+
+For failed requests, the controller reports the HTTP status and recognized
+Kubernetes Status reason and first cause categories when available. It
+withholds server messages, custom reason strings, field paths and object names.
+Check admission logs privately for more detail.
 
 Kubernetes targets require explicit HTTPS server, namespace and optional CA/
 private bearer-token file. Connections capture trust and credentials together;
@@ -316,6 +342,34 @@ watches trigger coalesced observation; transport failures wait for periodic full
 resynchronization, which covers remaining objects and missed events. The fixture does not certify
 real API admission, managedFields/defaulting behavior or a particular CNI.
 
+### OpenTofu execution
+
+A routine observation runs `version`, `init`, `show -json` and
+[`plan -detailed-exitcode`](https://opentofu.org/docs/v1.13/cli/commands/plan/).
+Only preparation of a reviewable change writes a saved plan. A quiet
+`serve` cycle waits 30 seconds by default between observations. Increase
+`--interval-seconds` to reduce provider traffic. Watch events can trigger
+earlier cycles.
+
+| Target configuration | Default | Accepted values |
+| --- | --- | --- |
+| `timeoutSeconds` for each version, init, show and plan command | 120 seconds | 1–1,800 |
+| `applyTimeoutSeconds` for each saved apply, including destroy | 3,600 seconds | 1–86,400 |
+
+Set the apply timeout explicitly when upgrading if the previous shared
+timeout was intentional. Rust callers constructing `OpenTofuTarget` set
+`apply_timeout_seconds` too. Allow enough time for the slowest provider
+operation. Each command captures up to 16 MiB per output stream.
+
+If apply reaches its deadline or exceeds either stream limit, the controller
+sends the engine one SIGINT and drains further output without saving it.
+The engine has up to 300 more seconds to finish state and lock cleanup.
+Remaining processes in the group are killed. The operation still fails and
+needs observation, even if the engine exited successfully during that period.
+Check native state, locks and the actual resources before retrying. Cleanup
+can fail or leave partially created resources. Set service and container stop
+timeouts to cover the full operation, cleanup and subsequent observation.
+
 OpenTofu targets require an absolute pinned binary, stable stack name and optional
 private JSON environment file (`{"PROVIDER_TOKEN":"..."}`). Ambient environment
 and CLI configuration are cleared. Native state/plans may contain secrets and
@@ -358,6 +412,17 @@ supported; process configuration/CLI override variables are rejected.
 
 Local state is the default. Optional controller-owned `backendConfig` supports
 HTTP with explicit lock/unlock addresses and S3 with `use_lockfile=true`.
+The HTTP backend requires `address`, `lock_address` and `unlock_address`.
+Optional fields are `update_method`, `lock_method`, `unlock_method`, `retry_max`,
+`retry_wait_min` and `retry_wait_max`. The S3 backend requires `bucket`, `key`
+and `use_lockfile=true`. It also accepts `region`, `workspace_key_prefix`,
+`endpoints.s3`, `encrypt`, `use_path_style`, `skip_credentials_validation`,
+`skip_metadata_api_check`, `skip_region_validation`, `skip_requesting_account_id`
+and `skip_s3_checksum`. Use simple HTTP(S) endpoints without user information,
+escapes, query strings or fragments. Use HTTPS for remote traffic. Other
+options, including inline headers and customer encryption keys, are refused.
+Keep all field values and paths free of secrets.
+
 Credentials belong in the private environment file. Backends must actually
 support their native locking protocol; remote backends are not live-qualified.
 Generated compiler artifacts cannot supply their own backend or module blocks.
@@ -416,6 +481,18 @@ separate explicit integration and are unsupported here.
   store separately. Use one replica with Recreate strategy. Supply a pinned image
   containing Nix and the locked closures; the runtime must support unprivileged
   bubblewrap namespaces. These deployment templates have not been deployed here.
+
+  The Kubernetes example expects ConfigMap keys `main.ncl` and `targets.json`
+  and Secret keys `ca.pem` and `token`. Use `/credentials/ca.pem` and
+  `/credentials/token` in the target catalog. Individual read-only
+  [subPath mounts](https://kubernetes.io/docs/concepts/storage/volumes/#using-subpath)
+  present regular files. Recreate the pod for every configuration or credential
+  change. Mount additional project modules individually alongside `main.ncl`.
+  Give the runtime user write access to the dedicated PVC mounted at `/state`.
+  On a fresh volume the controller creates `/state/store` privately. For an
+  existing store, preserve its original path and permissions. Pointing at an
+  empty subdirectory would create a different controller identity.
+
 - [`containers`](containers/README.md): Nix-built systemd-nspawn
   rootfs, mixed or OpenTofu-only, with explicit state/configuration mounts,
   private offline Nix state and a disposable VM qualification harness.

@@ -8,12 +8,55 @@ use std::{
     time::{Duration, Instant},
 };
 struct ChildGuard(Child);
+impl ChildGuard {
+    fn signal(&self, signal: libc::c_int) {
+        let leader = self.0.id() as i32;
+        // SAFETY: interrupt only our unreaped child. Final cleanup targets
+        // the private group created by process_group(0), including helpers.
+        let target = if signal == libc::SIGINT {
+            leader
+        } else {
+            -leader
+        };
+        unsafe {
+            libc::kill(target, signal);
+        }
+    }
+
+    fn interrupt(
+        &mut self,
+        grace: Duration,
+        out: &mut impl Read,
+        err: &mut impl Read,
+    ) -> Result<()> {
+        if grace.is_zero() || self.0.try_wait()?.is_some() {
+            return Ok(());
+        }
+        let start = Instant::now();
+        self.signal(libc::SIGINT);
+        // Keep both nonblocking pipes open for shutdown diagnostics. Discard
+        // further bytes and revisit the deadline even under continuous output.
+        let mut buffer = [0; 8192];
+        while start.elapsed() < grace && self.0.try_wait()?.is_none() {
+            let stdout = discard(out, &mut buffer)?;
+            let stderr = discard(err, &mut buffer)?;
+            if !stdout && !stderr {
+                thread::sleep(Duration::from_millis(10).min(grace.saturating_sub(start.elapsed())));
+            }
+        }
+        Ok(())
+    }
+}
+fn discard(stream: &mut impl Read, buffer: &mut [u8]) -> Result<bool> {
+    match stream.read(buffer) {
+        Ok(n) => Ok(n != 0),
+        Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => Ok(false),
+        Err(e) => Err(e.into()),
+    }
+}
 impl Drop for ChildGuard {
     fn drop(&mut self) {
-        // SAFETY: kill only targets the process group created for this child.
-        unsafe {
-            libc::kill(-(self.0.id() as i32), libc::SIGKILL);
-        }
+        self.signal(libc::SIGKILL);
         let _ = self.0.wait();
     }
 }
@@ -80,7 +123,20 @@ impl std::fmt::Debug for Captured {
 }
 /// Both streams remain private data, including on failure. Debug shows only lengths.
 pub fn capture_outcome(command: Command, timeout: Duration, limit: usize) -> Result<Captured> {
-    capture_inner(command, timeout, limit, Stdio::null())
+    capture_inner(command, timeout, limit, Stdio::null(), Duration::ZERO)
+}
+
+/// On timeout or output overflow, send the child one SIGINT and drain both
+/// pipes without retaining more data for up to `grace`. The original limit
+/// remains the outcome even if the child exits successfully during cleanup.
+/// Remaining group members are killed before returning.
+pub fn capture_interruptible(
+    command: Command,
+    timeout: Duration,
+    limit: usize,
+    grace: Duration,
+) -> Result<Captured> {
+    capture_inner(command, timeout, limit, Stdio::null(), grace)
 }
 pub fn capture(command: Command, timeout: Duration, limit: usize) -> Result<Vec<u8>> {
     legacy_capture(command, timeout, limit, Stdio::null())
@@ -92,7 +148,7 @@ fn legacy_capture(
     input: Stdio,
 ) -> Result<Vec<u8>> {
     let program = command.get_program().to_os_string();
-    let output = capture_inner(command, timeout, limit, input)?;
+    let output = capture_inner(command, timeout, limit, input, Duration::ZERO)?;
     match output.completion {
         Completion::Exited(status) if status.success() => Ok(output.stdout),
         Completion::Exited(status) => Err(Error::ProcessExit {
@@ -133,6 +189,7 @@ fn capture_inner(
     timeout: Duration,
     limit: usize,
     input: Stdio,
+    grace: Duration,
 ) -> Result<Captured> {
     command
         .stdin(input)
@@ -199,6 +256,9 @@ fn capture_inner(
         }
         thread::sleep(Duration::from_millis(10));
     };
+    if !matches!(completion, Completion::Exited(_)) {
+        child.interrupt(grace, &mut out, &mut err)?;
+    }
     drop(child);
     Ok(Captured {
         completion,

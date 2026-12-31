@@ -6,6 +6,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{collections::BTreeMap, path::PathBuf};
+mod backend_config;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OpenTofuTarget {
@@ -20,6 +21,29 @@ pub struct OpenTofuTarget {
     pub backend_config: Option<BackendConfig>,
     #[serde(default = "timeout")]
     pub timeout_seconds: u64,
+    /// Separate deadline for applying a saved plan, including destroy plans.
+    #[serde(default = "apply_timeout")]
+    pub apply_timeout_seconds: u64,
+}
+impl OpenTofuTarget {
+    pub(crate) fn validate(&self) -> Result<()> {
+        validate_id(&self.stack)?;
+        require(
+            (1..=1800).contains(&self.timeout_seconds),
+            "OpenTofu timeout must be 1..1800 seconds",
+        )?;
+        require(
+            (1..=86400).contains(&self.apply_timeout_seconds),
+            "OpenTofu apply timeout must be 1..86400 seconds",
+        )?;
+        if let Some(backend) = &self.backend_config {
+            backend_config::validate(backend)?;
+        }
+        Ok(())
+    }
+}
+fn apply_timeout() -> u64 {
+    3600
 }
 fn timeout() -> u64 {
     120
@@ -76,8 +100,11 @@ impl Targets {
             self.version == 1 && self.targets.len() <= 64,
             "Unsupported target catalog",
         )?;
-        for name in self.targets.keys() {
+        for (name, target) in &self.targets {
             validate_id(name)?;
+            if let Target::OpenTofu(config) = target {
+                config.validate()?;
+            }
         }
         Ok(())
     }

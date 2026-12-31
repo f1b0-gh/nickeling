@@ -130,3 +130,47 @@ fn timeout_reaps_direct_child_and_stops_descendant() {
         std::thread::sleep(Duration::from_millis(5));
     }
 }
+
+#[test]
+fn ignored_interrupt_has_a_bounded_grace_even_with_continuous_output() {
+    let start = Instant::now();
+    let output = nickel_util::process::capture_interruptible(
+        shell("trap '' INT; while :; do printf 12345678; done"),
+        Duration::from_secs(3),
+        32,
+        Duration::from_millis(150),
+    )
+    .unwrap();
+    assert!(matches!(
+        output.completion,
+        Completion::OutputLimit {
+            stream: Stream::Stdout
+        }
+    ));
+    assert!(output.stdout.len() <= 32);
+    assert!(start.elapsed() >= Duration::from_millis(150));
+    assert!(start.elapsed() < Duration::from_secs(3));
+}
+
+#[test]
+fn interrupted_leader_can_finish_cleanup_without_signalling_its_helpers() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut command = shell(
+        r#"
+        trap 'head -c 262144 /dev/zero; head -c 262144 /dev/zero >&2; wait; echo saved > state; exit 0' INT
+        (sleep 0.4; echo done > helper) &
+        wait
+    "#,
+    );
+    command.current_dir(dir.path());
+    let output = nickel_util::process::capture_interruptible(
+        command,
+        Duration::from_millis(150),
+        128,
+        Duration::from_secs(3),
+    )
+    .unwrap();
+    assert!(matches!(output.completion, Completion::TimedOut));
+    assert!(output.stdout.len() <= 128 && output.stderr.len() <= 128);
+    assert!(dir.path().join("state").is_file() && dir.path().join("helper").is_file());
+}
