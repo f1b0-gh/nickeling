@@ -43,6 +43,9 @@ approving a fresh plan. Never clear a state lock without verifying its owner.
   deprecated. Choose `profiles.v1_37.kubernetes` or `profiles.v1_37.k3s`
   explicitly. Use [matching resources](../crates/nickel-k8s/GUIDE.md#supported-versions-and-resources)
   to reproduce existing locks. Review renders before changing a lock.
+- Rust callers constructing `KubernetesTarget` directly must add
+  `private_diagnostics: false` to keep the default behavior. Existing JSON
+  targets can omit the field.
 - The controller remains experimental. Local tests do not qualify production
   images, cluster storage drivers, k3s deployments or cloud provider recovery.
 

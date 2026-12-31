@@ -375,10 +375,8 @@ fn pinned_apply_timeout_persists_completed_resources_and_releases_the_state_lock
     let state: Value =
         serde_json::from_slice(&std::fs::read(dir.path().join("terraform.tfstate"))?)?;
     let resources = state["resources"].as_array().unwrap();
-    assert!(resources
-        .iter()
-        .any(|r| r["name"] == "saved"
-            && r["instances"][0]["attributes"]["output"] == "before-interrupt"));
+    assert!(resources.iter().any(|r| r["name"] == "saved"
+        && r["instances"][0]["attributes"]["output"]["value"] == "before-interrupt"));
     assert!(resources
         .iter()
         .any(|r| r["name"] == "slow" && r["instances"][0]["status"] == "tainted"));
