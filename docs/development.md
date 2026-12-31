@@ -120,21 +120,20 @@ resources from a recorded source revision:
 | `nickel-plane --k8s-resources` | The `nickel-k8s` resource directory |
 | `nickel-plane --schema NAME=PATH` | A frozen schema bundle for that name |
 
-For 0.1.2 use the [tagged source](https://github.com/f1b0-gh/nickeling/tree/v0.1.2)
-and the [installation commands](../README.md#installation-and-resources).
-The Gitea archives include these resources, examples and license notices.
-Until the sibling packages are indexed on crates.io, Gitea consumers need
-the [staged sources](#cargo-registry-selection) to resolve those dependencies.
+Follow the [installation commands](../README.md#installation-and-resources)
+for 0.1.2. The archives on Gitea and crates.io include the resources, examples
+and license notices. You can also use the [tagged source](https://github.com/f1b0-gh/nickeling/tree/v0.1.2).
 
-For a CLI already installed at version 0.1.1, obtain its matching resources
-from crates.io and verify the [published checksum](releases.md#published-011-packages).
+To get the Kubernetes compiler resources without a checkout, download the
+matching archive and verify its [published checksum](releases.md#published-012-packages)
+before extracting it.
 
 ```sh
-curl --fail --location https://crates.io/api/v1/crates/nickel-k8s/0.1.1/download \
-  --output nickel-k8s-0.1.1.crate
-echo "bdb4e3c87a33c98f840709fef87fbcf77045bf3bda58ff2c018c4c14dbb2e12d  nickel-k8s-0.1.1.crate" | sha256sum --check -
-tar -xzf nickel-k8s-0.1.1.crate
-K8S_RESOURCES="$(cd nickel-k8s-0.1.1 && pwd -P)"
+curl --fail --location https://crates.io/api/v1/crates/nickel-k8s/0.1.2/download \
+  --output nickel-k8s-0.1.2.crate &&
+echo "45dd3450fff1ffa467b4a536f944f73ce3af12d87e40d8f3c6c879e1ed922d90  nickel-k8s-0.1.2.crate" | sha256sum --check - &&
+tar -xzf nickel-k8s-0.1.2.crate &&
+K8S_RESOURCES="$(cd nickel-k8s-0.1.2 && pwd -P)"
 # Pass --resources "$K8S_RESOURCES" to nickel-k8s.
 ```
 
