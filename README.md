@@ -2,6 +2,8 @@
 
 A configuration error can reach several environments before anyone sees the generated deployment. Nickeling lets infrastructure tools evaluate [Nickel](https://nickel-lang.org/) configurations under explicit limits and inspect the resulting Kubernetes and OpenTofu inputs.
 
+[Architecture](ARCHITECTURE.md)
+
 Use `nickel-util` to build tools that load, snapshot and evaluate configuration
 under explicit resource limits. Use the independent Kubernetes and OpenTofu
 compilers to turn checked configuration into manifests, or coordinate execution
