@@ -63,3 +63,5 @@ Use `default-features = false` for the Rust API without Clap.
 The [guide](https://github.com/f1b0-gh/nickeling/blob/05cae8306879dc2f9ca699525de5e2904b32fd42/crates/nickel-k8s/GUIDE.md) covers versions, limits and resource composition.
 
 [Published source](https://github.com/f1b0-gh/nickeling/tree/05cae8306879dc2f9ca699525de5e2904b32fd42/crates/nickel-k8s) · [0.1.0 archive checksum](https://crates.io/api/v1/crates/nickel-k8s/0.1.0)
+
+[Architecture](ARCHITECTURE.md)

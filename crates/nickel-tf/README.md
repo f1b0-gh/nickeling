@@ -70,3 +70,5 @@ coordinate execution.
 The Rust API stays free of Clap with `default-features = false`.
 
 [Published source](https://github.com/f1b0-gh/nickeling/tree/05cae8306879dc2f9ca699525de5e2904b32fd42/crates/nickel-tf) · [0.1.0 archive checksum](https://crates.io/api/v1/crates/nickel-tf/0.1.0)
+
+[Architecture](ARCHITECTURE.md)
