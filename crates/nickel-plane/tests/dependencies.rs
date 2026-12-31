@@ -308,6 +308,38 @@ fn retained_units_are_never_deleted_and_retry_is_bounded() -> Result<()> {
 }
 
 #[test]
+fn retrying_a_failed_plan_clears_the_error_without_applying() -> Result<()> {
+    let (_tmp, mut s, c, w, mut r) = fixture()?;
+    s.submit(&c)?;
+    let mut options = Options {
+        now: 1,
+        execute: false,
+        prepare: true,
+        ..Default::default()
+    };
+    w.lock().unwrap().fail_observe = true;
+    reconcile(&mut s, &c, &Validate, &mut r, &options)?;
+    w.lock().unwrap().fail_observe = false;
+    reconcile(&mut s, &c, &Validate, &mut r, &options)?;
+    let blocked = s.unit("mixed", "z-infra")?.unwrap();
+    assert!(blocked.failure.is_some() && blocked.prepared.is_none());
+
+    options.retry_failed = true;
+    reconcile(&mut s, &c, &Validate, &mut r, &options)?;
+    let planned = s.unit("mixed", "z-infra")?.unwrap();
+    assert!(planned.prepared.is_some());
+    assert_eq!(planned.public()["conditions"]["Failed"], false);
+    assert!(!planned.applied);
+
+    w.lock().unwrap().readiness = Some(Readiness::Failed);
+    reconcile(&mut s, &c, &Validate, &mut r, &options)?;
+    let failed = s.unit("mixed", "z-infra")?.unwrap();
+    assert_eq!(failed.public()["conditions"]["Failed"], true);
+    assert!(w.lock().unwrap().writes.is_empty());
+    Ok(())
+}
+
+#[test]
 fn continuous_retry_survives_long_outages_and_restart_for_apply_and_removal() -> Result<()> {
     for removal in [false, true] {
         let (tmp, mut s, c, w, mut r) = fixture()?;

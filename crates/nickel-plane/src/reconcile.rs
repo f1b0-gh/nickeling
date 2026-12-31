@@ -196,6 +196,9 @@ fn resolve(
     }
     Ok(Ok(configuration))
 }
+fn rollout_failure(readiness: Readiness) -> Option<String> {
+    (readiness == Readiness::Failed).then(|| "Workload reports a failed rollout".into())
+}
 fn accept_observation(state: &mut UnitState, mut observation: Observation) {
     for output in observation.outputs.values_mut() {
         if output.sensitive {
@@ -207,8 +210,7 @@ fn accept_observation(state: &mut UnitState, mut observation: Observation) {
     state.readiness = observation.readiness;
     state.drifted = observation.drifted;
     state.applied = observation.exists && !observation.drifted;
-    state.failure = (observation.readiness == Readiness::Failed)
-        .then(|| "Workload reports a failed rollout".into());
+    state.failure = rollout_failure(observation.readiness);
     state.waiting = None;
 }
 
@@ -541,10 +543,14 @@ pub fn reconcile(
                 prepared
             };
             state.prepared = Some(change.clone());
-            store.save_unit(&compiled.instance.id, &id, &state)?;
             if !options.execute {
+                // A fresh plan supersedes a prior planning error. Keep any
+                // current workload failure and the execution retry budget.
+                state.failure = rollout_failure(state.readiness);
+                state.waiting = None;
                 return Ok(());
             }
+            store.save_unit(&compiled.instance.id, &id, &state)?;
             require(
                 compiled.instance.policy.mode == Management::Manage,
                 "Instance is observe-only",

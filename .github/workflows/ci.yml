@@ -67,6 +67,10 @@ jobs:
           cargo fmt --all --check
           cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
           cargo test --workspace --all-features --locked
+          cargo build --locked -p nickel-plane -p nickel-tf
+          PLANE_BIN="$CARGO_TARGET_DIR/debug/nickel-plane" \
+            TF_BIN="$CARGO_TARGET_DIR/debug/nickel-tf" \
+            python3 -B crates/nickel-plane/tests/http_recovery.py
           cargo check --workspace --lib --no-default-features --locked
           cargo check -p nickel-plane --no-default-features --features cli,opentofu --locked
           cargo check -p nickel-plane --no-default-features --features cli,kubernetes --locked
