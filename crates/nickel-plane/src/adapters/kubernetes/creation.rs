@@ -330,7 +330,9 @@ pub(super) fn prepare<A: Api>(
             &format!("{collection}?fieldManager={}&dryRun=All", manager(context)),
             Some(&body),
         )?;
-        require(status == 201, "Kubernetes creation dry-run rejected")?;
+        if status != 201 {
+            return Err(status_failure("creation dry-run", status, &result));
+        }
         require(
             [
                 "/apiVersion",
@@ -475,9 +477,7 @@ pub(super) fn execute<A: Api>(
                                 Some(RecoveryReason::UnexpectedOwnership),
                             )?;
                         }
-                        return Err(Error::Backend(
-                            "Kubernetes creation was not confirmed".into(),
-                        ));
+                        return Err(status_failure("POST", status, &object));
                     }
                     // Identity validation uses only this response. Do not recheck
                     // execution credentials or cancellation before saving its UID.

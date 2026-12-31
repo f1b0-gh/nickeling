@@ -104,6 +104,85 @@ impl ConnectionSnapshot {
         }))?))
     }
 }
+// Never forward server text, object names, field paths or custom reason strings
+// into the journal. Both transport and third-party Api implementations can
+// supply untrusted diagnostics.
+fn status_reason(value: &Value) -> Option<&str> {
+    value.as_str().filter(|reason| {
+        matches!(
+            *reason,
+            "Unauthorized"
+                | "Forbidden"
+                | "NotFound"
+                | "AlreadyExists"
+                | "Conflict"
+                | "Gone"
+                | "Invalid"
+                | "ServerTimeout"
+                | "Timeout"
+                | "TooManyRequests"
+                | "BadRequest"
+                | "MethodNotAllowed"
+                | "NotAcceptable"
+                | "RequestEntityTooLarge"
+                | "UnsupportedMediaType"
+                | "InternalError"
+                | "ServiceUnavailable"
+                | "Expired"
+        )
+    })
+}
+
+fn cause_reason(value: &Value) -> Option<&str> {
+    value.as_str().filter(|reason| {
+        matches!(
+            *reason,
+            "FieldValueNotFound"
+                | "FieldValueRequired"
+                | "FieldValueDuplicate"
+                | "FieldValueInvalid"
+                | "FieldValueNotSupported"
+                | "FieldValueForbidden"
+                | "FieldValueTooLong"
+                | "FieldValueTooMany"
+                | "FieldManagerConflict"
+                | "UnexpectedServerResponse"
+        )
+    })
+}
+
+fn status_categories(bytes: &[u8]) -> Value {
+    let Ok(body) = nickel_util::json::parse_with_limits(bytes, 64 * 1024, 256) else {
+        return Value::Null;
+    };
+    if body["kind"] != "Status" {
+        return Value::Null;
+    }
+    let Some(reason) = status_reason(&body["reason"]) else {
+        return Value::Null;
+    };
+    let mut safe = json!({"reason":reason});
+    if let Some(cause) = cause_reason(&body["details"]["causes"][0]["reason"]) {
+        safe["cause"] = json!(cause);
+    }
+    safe
+}
+
+fn status_failure(action: &str, status: u16, value: &Value) -> Error {
+    let mut message = format!("Kubernetes {action} HTTP {status}");
+    if let Some(reason) = status_reason(&value["reason"]) {
+        message.push_str(&format!(" {reason}"));
+        if let Some(cause) = cause_reason(&value["cause"]) {
+            message.push_str(&format!(" ({cause})"));
+        }
+    }
+    if status == 409 {
+        Error::Conflict(message)
+    } else {
+        Error::Backend(message)
+    }
+}
+
 impl Api for Http {
     fn validate_target(&self, target: &KubernetesTarget) -> Result<()> {
         self.snapshot.validate(target)
@@ -179,7 +258,7 @@ impl Api for Http {
             .read_to_vec()
             .map_err(|_| Error::Backend("Kubernetes response limit/transport".into()))?;
         if !(200..300).contains(&status) {
-            return Ok((status, Value::Null));
+            return Ok((status, status_categories(&bytes)));
         }
         let value = if bytes.is_empty() {
             Value::Null
@@ -200,6 +279,35 @@ impl Api for Http {
         Ok((status, value))
     }
 }
+fn ca_roots(bytes: &[u8]) -> Result<ureq::tls::RootCerts> {
+    const BEGIN: &str = "-----BEGIN CERTIFICATE-----";
+    const END: &str = "-----END CERTIFICATE-----";
+    let invalid = || Error::Invalid("Invalid Kubernetes CA bundle".into());
+    let mut rest = std::str::from_utf8(bytes)
+        .map_err(|_| invalid())?
+        .trim_ascii();
+    let mut certificates = Vec::new();
+    // parse_pem can skip unknown sections. Require every nonblank section
+    // to be a certificate and reject partial rotations and private keys.
+    while !rest.is_empty() {
+        require(
+            certificates.len() < 256,
+            "Kubernetes CA certificate count exceeds 256",
+        )?;
+        let body = rest.strip_prefix(BEGIN).ok_or_else(invalid)?;
+        let (payload, tail) = body.split_once(END).ok_or_else(invalid)?;
+        if payload.contains('-') || payload.trim_ascii().is_empty() {
+            return Err(invalid());
+        }
+        let block = &rest.as_bytes()[..rest.len() - tail.len()];
+        let cert = ureq::tls::Certificate::from_pem(block).map_err(|_| invalid())?;
+        certificates.push(cert);
+        rest = tail.trim_ascii_start();
+    }
+    require(!certificates.is_empty(), "Empty Kubernetes CA bundle")?;
+    Ok(ureq::tls::RootCerts::from(certificates))
+}
+
 impl Kubernetes<Http> {
     pub fn connect(target: KubernetesTarget) -> Result<Self> {
         let uri: ureq::http::Uri = target
@@ -218,11 +326,9 @@ impl Kubernetes<Http> {
             .proxy(None)
             .timeout_global(Some(Duration::from_secs(30)));
         if let Some(bytes) = &snapshot.ca {
-            let cert = ureq::tls::Certificate::from_pem(bytes)
-                .map_err(|_| Error::Invalid("Invalid Kubernetes CA certificate".into()))?;
             config = config.tls_config(
                 ureq::tls::TlsConfig::builder()
-                    .root_certs(ureq::tls::RootCerts::new_with_certs(&[cert]))
+                    .root_certs(ca_roots(bytes)?)
                     .build(),
             );
         }
@@ -574,8 +680,7 @@ impl<A: Api> Kubernetes<A> {
         match status {
             200 => Ok(Some(value)),
             404 => Ok(None),
-            409 => Err(Error::Conflict("Kubernetes read conflict".into())),
-            _ => Err(Error::Backend(format!("Kubernetes GET HTTP {status}"))),
+            _ => Err(status_failure("GET", status, &value)),
         }
     }
     fn mutate(&mut self, method: &str, path: &str, body: &Value) -> Result<Value> {
@@ -583,10 +688,7 @@ impl<A: Api> Kubernetes<A> {
         let (status, value) = self.api.request(method, path, Some(body))?;
         match status {
             200..=299 => Ok(value),
-            409 => Err(Error::Conflict(
-                "Kubernetes ownership/admission/precondition conflict".into(),
-            )),
-            _ => Err(Error::Backend(format!("Kubernetes {method} HTTP {status}"))),
+            _ => Err(status_failure(method, status, &value)),
         }
     }
     fn owned(
@@ -667,7 +769,9 @@ impl<A: Api> Backend for Kubernetes<A> {
         if status == 410 {
             return Ok(true);
         }
-        require(status == 200, "Kubernetes watch rejected")?;
+        if status != 200 {
+            return Err(status_failure("watch", status, &events));
+        }
         Ok(events
             .as_array()
             .is_some_and(|a| a.iter().any(|e| e["type"] != "BOOKMARK")))

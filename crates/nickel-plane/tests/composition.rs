@@ -37,7 +37,7 @@ fn composed_domains_validate_and_lock_transitive_inputs() -> Result<(), Box<dyn 
   infra={backend="opentofu",target="local",schema="local",configuration=t.compose {
    a={resource.terraform_data.a.input="literal"},b={resource.terraform_data.b={}}
   }},
-  app={backend="kubernetes",target="cluster",configuration=k.compose (profiles.kubernetes {}) {
+  app={backend="kubernetes",target="cluster",configuration=k.compose (profiles.v1_37.kubernetes {}) {
    application=[{apiVersion="v1",kind="ConfigMap",metadata={name=p.name,namespace="test"},data={url="pending"}}]
   }}
  }}
@@ -54,6 +54,10 @@ fn composed_domains_validate_and_lock_transitive_inputs() -> Result<(), Box<dyn 
     let one = compile(&req)?;
     let two = compile(&req)?;
     assert_eq!(one.revision, two.revision);
+    assert_eq!(
+        one.units["app"].receipt["target"]["schemaVersion"],
+        "1.37.0"
+    );
     assert_eq!(
         one.units["infra"].artifact["resource"]["terraform_data"]["b"],
         json!({})
@@ -142,5 +146,41 @@ fn reusable_compositions_enforce_inputs_and_reject_duplicate_resource_identities
         &root().parent().ok_or("parent")?.join("nickel-k8s")
     )
     .is_err());
+    Ok(())
+}
+
+#[test]
+fn deployment_projects_regular_files_and_uses_a_private_store_below_the_mount(
+) -> Result<(), Box<dyn Error>> {
+    let tmp = tempfile::tempdir()?;
+    let config = tmp.path().join("deployment.ncl");
+    fs::copy(root().join("deploy/kubernetes.ncl"), &config)?;
+    let checked = nickel_k8s::check(&nickel_k8s::Request {
+        config,
+        resources: root().parent().ok_or("parent")?.join("nickel-k8s"),
+    })?;
+    let controller = &checked.manifest["items"][0]["spec"]["template"]["spec"]["containers"][0];
+    let mounts = controller["volumeMounts"].as_array().ok_or("mounts")?;
+    for (path, key) in [
+        ("/config/instance/main.ncl", "main.ncl"),
+        ("/config/targets.json", "targets.json"),
+        ("/credentials/ca.pem", "ca.pem"),
+        ("/credentials/token", "token"),
+    ] {
+        assert!(
+            mounts
+                .iter()
+                .any(|m| m["mountPath"] == path && m["subPath"] == key && m["readOnly"] == true),
+            "{path}"
+        );
+    }
+    assert!(controller["args"]
+        .as_array()
+        .ok_or("args")?
+        .windows(2)
+        .any(|pair| pair[0] == "--store" && pair[1] == "/state/store"));
+    assert!(mounts
+        .iter()
+        .any(|m| m["mountPath"] == "/state" && m["name"] == "state"));
     Ok(())
 }

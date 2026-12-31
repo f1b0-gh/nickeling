@@ -199,6 +199,11 @@ impl Instance {
             for binding in &unit.bindings {
                 let parts = pointer_parts(&binding.to)?;
                 require(
+                    unit.backend != BackendKind::OpenTofu
+                        || !parts.iter().any(|p| p == "__nickel_tf"),
+                    "Bindings cannot modify OpenTofu marker internals",
+                )?;
+                require(
                     !parts.is_empty()
                         && parts.len() <= 64
                         && unit.configuration.pointer(&binding.to).is_some(),

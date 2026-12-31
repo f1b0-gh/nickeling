@@ -1,7 +1,7 @@
 let c = import "/libraries/nickel-k8s/composition.ncl" in
 let profiles = import "/libraries/nickel-k8s/profiles.ncl" in
 let application = import "/libraries/nickel-k8s/application.ncl" in
-let chosen_target = profiles.k3s {networkPolicy=true} in
+let chosen_target = profiles.v1_37.k3s {networkPolicy=true} in
 {
  apiVersion="nickel-plane/v1",id="web-demo",composition={name="web",version="1"},
  policy={mode="observe"},

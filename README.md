@@ -7,7 +7,7 @@ A configuration error can reach several environments before anyone sees the gene
 Use `nickel-util` to build tools that load, snapshot and evaluate configuration
 under explicit resource limits. Use the independent Kubernetes and OpenTofu
 compilers to turn checked configuration into manifests, or coordinate execution
-with the optional `nickel-plane` controller. Nix recipes package the controller
+with the experimental `nickel-plane` controller. Nix recipes package the controller
 and its engines as service containers.
 
 Nickel defines configuration, Rust provides the tools, and Nix supplies pinned
@@ -94,7 +94,7 @@ let settings = c.define {name | String, mode | String} (fun p => [{
     metadata = {name = p.name, namespace = "demo"},
     data = {mode = p.mode},
 }]) in
-c.compose (profiles.kubernetes {}) {
+c.compose (profiles.v1_37.kubernetes {}) {
   app = settings {name = "settings", mode = "safe"},
 }
 ```
@@ -184,8 +184,9 @@ proposed operations; `apply` requires a specific operation and refuses stale
 plans. By default, an instance only observes resources and retains them when
 removed from management.
 
-The Kubernetes compiler in this checkout adds Jobs to the nine resource kinds
-in the 0.1.0 release. CRDs and Secret
+This checkout adds [Kubernetes and k3s 1.37 profiles](crates/nickel-k8s/GUIDE.md#supported-versions-and-resources)
+and Job support to the nine Kubernetes resource kinds in the 0.1.0 release.
+The original profiles still select the 1.34 contracts. CRDs and Secret
 objects are rejected. OpenTofu compilation excludes modules and provisioners.
 See each component's guide for supported inputs and execution limits.
 
@@ -206,7 +207,11 @@ separate qualification.
 
 ## Project status
 
-Nickeling is under development at 0.1.0.
+The [0.1.0 archives](docs/releases.md) identify their source commit. The
+checkout keeps that version number during development. Controller changes in
+the [current guide](crates/nickel-plane/GUIDE.md) can differ from the release.
+Treat `nickel-plane` as experimental and test recovery with disposable resources
+before entrusting it with state.
 
 ## Dependencies and security advisories
 

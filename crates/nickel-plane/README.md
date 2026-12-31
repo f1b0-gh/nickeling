@@ -1,6 +1,6 @@
 # nickel-plane
 
-A controller for Kubernetes and OpenTofu units described in Nickel.
+An experimental controller for Kubernetes and OpenTofu units described in Nickel.
 
 nickel-plane maps instances to explicit targets, orders their dependencies and
 keeps durable operation state. It uses nickel-k8s and nickel-tf through optional

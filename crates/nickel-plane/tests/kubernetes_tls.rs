@@ -87,6 +87,18 @@ fn rotated_ca_replaces_actual_tls_trust_only_after_reconnection() -> Result<()> 
     assert!(old.execution_fingerprint().is_err());
     let error = old.api.request("GET", "/health", None).unwrap_err();
     assert!(error.to_string().contains("reconnect"));
+    std::fs::write(
+        &ca,
+        concat!(
+            include_str!("fixtures/tls/old-ca.pem"),
+            "\n",
+            include_str!("fixtures/tls/new-ca.pem")
+        ),
+    )?;
+    let mut overlap = Kubernetes::connect(target.clone())?;
+    assert_eq!(overlap.api.request("GET", "/health", None)?.0, 200);
+    std::fs::write(&ca, include_bytes!("fixtures/tls/new-ca.pem"))?;
+    assert!(overlap.execution_fingerprint().is_err());
     std::fs::write(&proof, include_bytes!("fixtures/tls/old-ca.pem"))?;
     target.previous_ca_file = Some(proof);
     let mut new = Kubernetes::connect(target)?;
@@ -266,4 +278,64 @@ fn token_rotation_refuses_cached_requests_and_reconnects_with_new_authorization(
         ]
     );
     guard.finish()
+}
+
+#[test]
+fn ca_bundle_refuses_malformed_trailing_entries_and_unrelated_material() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let ca = temp.path().join("bundle.pem");
+    let target = KubernetesTarget {
+        server: "https://cluster.example".into(),
+        namespace: "test".into(),
+        ca_file: Some(ca.clone()),
+        previous_ca_file: None,
+        token_file: None,
+        allow_http_loopback: false,
+    };
+    for extra in [
+        "invalid",
+        "-----BEGIN CERTIFICATE-----\nbad!",
+        include_str!("fixtures/tls/server-test-key.pem"),
+    ] {
+        std::fs::write(
+            &ca,
+            format!("{}\n{extra}", include_str!("fixtures/tls/old-ca.pem")),
+        )?;
+        assert!(Kubernetes::connect(target.clone()).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn admission_failure_exposes_only_fixed_status_categories() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let (_server, address) = server(temp.path())?;
+    let ca = temp.path().join("ca.pem");
+    std::fs::write(&ca, include_bytes!("fixtures/tls/new-ca.pem"))?;
+    let mut client = Kubernetes::connect(KubernetesTarget {
+        server: address,
+        namespace: "test".into(),
+        ca_file: Some(ca),
+        previous_ca_file: None,
+        token_file: None,
+        allow_http_loopback: false,
+    })?;
+    for (response, expected) in [
+        (
+            r#"{"kind":"Status","reason":"Invalid","message":"secret","details":{"causes":[{"reason":"FieldValueRequired","field":"secret","message":"secret"}]}}"#,
+            json!({"reason":"Invalid","cause":"FieldValueRequired"}),
+        ),
+        (
+            r#"{"kind":"Status","reason":"secret","message":"secret"}"#,
+            json!(null),
+        ),
+        ("invalid secret", json!(null)),
+    ] {
+        std::fs::write(temp.path().join("failure"),format!("HTTP/1.0 422 Invalid\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{response}",response.len()))?;
+        assert_eq!(
+            client.api.request("GET", "/failure", None)?,
+            (422, expected)
+        );
+    }
+    Ok(())
 }

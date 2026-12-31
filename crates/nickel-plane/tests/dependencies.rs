@@ -727,3 +727,62 @@ fn interrupted_approved_removal_observes_completion_without_replaying() -> Resul
     assert_eq!(w.lock().unwrap().removal_plans.len(), 1);
     Ok(())
 }
+
+#[cfg(feature = "opentofu")]
+#[test]
+fn bound_outputs_cannot_supply_opentofu_expressions() -> Result<()> {
+    struct Render;
+    impl Validator for Render {
+        fn validate(&self, unit: &Unit, v: &Value, base: &CompiledUnit) -> Result<CompiledUnit> {
+            let mut result = Validate.validate(unit, v, base)?;
+            if unit.target == "second" {
+                let selection = serde_json::from_value(json!({
+                    "engine":{"name":"opentofu","version":"1.13.2"},
+                    "providers":{}
+                }))?;
+                result.artifact = nickel_tf::rendering::render_config(v.clone(), &selection)?;
+            }
+            Ok(result)
+        }
+    }
+
+    let (_tmp, mut store, mut compiled, world, mut registry) = fixture()?;
+    let marker = json!({"__nickel_tf":{"kind":"expression","source":"file(\"private\")"}});
+    let source = json!({"message":[marker, {"nested":marker}, "${x}", "%{data}"]});
+    compiled
+        .instance
+        .units
+        .get_mut("z-infra")
+        .unwrap()
+        .configuration = source;
+    let sink = compiled.instance.units.get_mut("a-app").unwrap();
+    sink.backend = BackendKind::OpenTofu;
+    sink.target = "second".into();
+    sink.schema = Some("local".into());
+    sink.configuration = json!({"output":{"bound":{"value":null},"own":{"value":marker}}});
+    sink.bindings[0].to = "/output/bound/value".into();
+    registry.insert(
+        "second".into(),
+        Box::new(Fake {
+            kind: BackendKind::OpenTofu,
+            world: world.clone(),
+        }),
+    );
+    compiled.revision = compiled.digest()?;
+    store.submit(&compiled)?;
+    reconcile(
+        &mut store,
+        &compiled,
+        &Render,
+        &mut registry,
+        &Options::default(),
+    )?;
+    let values = &world.lock().unwrap().values;
+    let outputs = &values["a-app"]["output"];
+    assert_eq!(
+        outputs["bound"]["value"],
+        json!([marker, {"nested":marker}, "$${x}", "%%{data}"])
+    );
+    assert_eq!(outputs["own"]["value"], "${file(\"private\")}");
+    Ok(())
+}

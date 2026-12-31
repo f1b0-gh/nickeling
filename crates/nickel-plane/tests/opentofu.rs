@@ -17,6 +17,7 @@ fn native_saved_plans_preserve_state_identity_and_protect_sensitive_outputs() ->
         credentials: None,
         backend_config: None,
         timeout_seconds: 60,
+        apply_timeout_seconds: 60,
     };
     let mut backend = OpenTofu::new(target)?;
     let unit: Unit = serde_json::from_value(
@@ -110,6 +111,7 @@ fn rejects_unlocked_remote_backends() -> Result<()> {
                 kind: kind.into(),
                 configuration
             }),
+            apply_timeout_seconds: 60,
             timeout_seconds: 30
         })
         .is_err());
@@ -131,6 +133,7 @@ fn explicit_native_lock_migration_preserves_provider_resource_identity() -> Resu
         credentials: None,
         backend_config: None,
         timeout_seconds: 60,
+        apply_timeout_seconds: 60,
     })?;
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let lock = std::fs::read(root.join("../nickel-tf/examples/random/.terraform.lock.hcl"))?;
@@ -176,5 +179,67 @@ fn explicit_native_lock_migration_preserves_provider_resource_identity() -> Resu
     );
     let observed = backend.observe(&c)?;
     assert!(!backend.remove(&c, &observed)?.exists);
+    Ok(())
+}
+
+#[test]
+fn remote_state_accepts_locking_and_rejects_embedded_credentials() -> Result<()> {
+    let binary = tempfile::NamedTempFile::new()?;
+    let connect = |kind: &str, configuration: Value| -> Result<_> {
+        OpenTofu::new(serde_json::from_value(json!({
+            "binary":binary.path(),"stack":"safe",
+            "backendConfig":{"kind":kind,"configuration":configuration}
+        }))?)
+    };
+    let s3 = json!({"bucket":"state","key":"demo/state","use_lockfile":true,
+        "region":"us-east-1","endpoints":{"s3":"https://storage.example:9443"}});
+    let http = json!({"address":"https://state.example/demo","lock_address":"https://state.example/lock",
+        "unlock_address":"https://state.example/unlock","lock_method":"POST","unlock_method":"DELETE"});
+    connect("http", http.clone())?;
+    connect("s3", s3.clone())?;
+    for (field, value) in [
+        ("sse_customer_key", json!("secret")),
+        ("assume_role", json!({"external_id":"secret"})),
+        (
+            "endpoints",
+            json!({"s3":"https://user:secret@storage.example"}),
+        ),
+        ("endpoints", json!({"unknown":"https://storage.example"})),
+        ("key", json!("${file(\"secret\")}")),
+        ("new_option", json!("secret")),
+    ] {
+        let mut bad = s3.clone();
+        bad[field] = value;
+        assert!(connect("s3", bad).is_err(), "{field}");
+    }
+    for field in ["address", "lock_address", "unlock_address"] {
+        for url in [
+            "https://user:secret@state.example",
+            "https://state.example/?token=secret",
+            "https://state.example/#secret",
+            "https://",
+            "https://state.example/${1}",
+        ] {
+            let mut bad = http.clone();
+            bad[field] = json!(url);
+            assert!(connect("http", bad).is_err(), "{field}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn apply_has_its_own_bounded_timeout() -> Result<()> {
+    let binary = tempfile::NamedTempFile::new()?;
+    let mut config = json!({"binary":binary.path(), "stack":"fixture","timeoutSeconds":2});
+    let target: OpenTofuTarget = serde_json::from_value(config.clone())?;
+    let defaults = serde_json::to_value(&target)?;
+    assert!(defaults["applyTimeoutSeconds"]
+        .as_u64()
+        .is_some_and(|s| s >= 1800));
+    for seconds in [0, 86401] {
+        config["applyTimeoutSeconds"] = json!(seconds);
+        assert!(OpenTofu::new(serde_json::from_value(config.clone())?).is_err());
+    }
     Ok(())
 }

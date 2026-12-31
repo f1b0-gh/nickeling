@@ -948,3 +948,36 @@ fn removal_recovers_a_partial_interrupted_create_and_ignores_absent_paths() -> R
     assert_eq!(k.api.writes, 2);
     Ok(())
 }
+
+#[test]
+fn rejected_creation_reports_safe_admission_categories() -> Result<()> {
+    struct Reject;
+    impl Api for Reject {
+        fn request(&mut self, method: &str, _: &str, _: Option<&Value>) -> Result<(u16, Value)> {
+            if method == "GET" {
+                return Ok((404, Value::Null));
+            }
+            Ok((
+                422,
+                json!({"reason":"Invalid","cause":"FieldValueRequired","message":"private-marker"}),
+            ))
+        }
+    }
+    let dir = tempfile::tempdir()?;
+    let c = context(dir.path().into())?;
+    let mut k = Kubernetes {
+        api: Reject,
+        target: target(),
+    };
+    let observed = k.observe(&c)?;
+    let error = k
+        .prepare_change(&c, &observed, "refused")
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("422") && error.contains("Invalid") && error.contains("FieldValueRequired"),
+        "{error}"
+    );
+    assert!(!error.contains("private-marker"));
+    Ok(())
+}

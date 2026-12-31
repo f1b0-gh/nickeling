@@ -1,0 +1,37 @@
+{
+  "repository": "https://github.com/yannh/kubernetes-json-schema",
+  "revision": "d1c4696e4196b30341bd6831f1eaead0585ce936",
+  "directory": "v1.37.0-standalone-strict",
+  "license_sha256": "557176ee78f6a6e9c28ebc0f0037ab9acb887b3b5167e9494195109b05affc14",
+  "generator": {
+    "repository": "https://github.com/nickel-lang/json-schema-to-nickel",
+    "revision": "6ba6950a06f79f4e5b43a2bda87c68c22918436e",
+    "library_path": "../upstream/v1.34.0/.js2n-lib/main.ncl"
+  },
+  "schemas": {
+    "configmap-v1.json": "fed751af12c2873a7db2b4cd1294c2959497fda8520f1fc8e5d21adf967ad72e",
+    "deployment-apps-v1.json": "0b64451c0b8c36ea06dfebf952718810ae24a07779fb0ed2a6b03f1cc8735a54",
+    "ingress-networking-v1.json": "4e0f63ad84c2bf22565e489d1f4b885ddaa9f6bf7cff1ddd562553760afe4d79",
+    "job-batch-v1.json": "1dbe7c98d227ab2614d85d4e70c2d04872239bb91c4ed30abc2cfadccef40e4b",
+    "namespace-v1.json": "324fae677b98d1a6d54340db0c334d053e8ffbafceb3f73326e41de2610d5843",
+    "networkpolicy-networking-v1.json": "f6324cc464f62228b0418f438d167208e4f86c7e3677ba30f608e79a8b26ba79",
+    "persistentvolumeclaim-v1.json": "71ef77ba30d96ec6d07bcfd8af9884ab83f4d877484579cad7f517804216bc1c",
+    "service-v1.json": "8bf019854daed511e7c174896a898173fa65d88ec5937c687a37303d4cc9351b",
+    "serviceaccount-v1.json": "8193d6c3561475c6d3d5c44e1faedb1df53905373d904bc17015694326d659cf",
+    "statefulset-apps-v1.json": "05cb2c0c4cb956b1e76ca1b3ecbfc90275b47f210fe5654e084d3c5d4f17eb10"
+  },
+  "files": {
+    "deployment-apps-v1.ncl": "786c74fd72d4282ad441849baea61d66e0f3137c3c210e826a91d15250825fba",
+    "job-batch-v1.ncl": "627398434d550dfc76ce315673625dd298df96591cb61ca76520cdc5809b2017",
+    "persistentvolumeclaim-v1.ncl": "02c2527c9fb0938982e7aa6baad80ea5d6c482ed818cbaaee0d9052844665bc1",
+    "statefulset-apps-v1.ncl": "db914f37a6a27ed2c7ab744a7c722db0e9f33b14812df0de419e4e5f3c4c8cfc"
+  },
+  "shared_from_v1_34_0": {
+    "configmap-v1.ncl": "76832af45a578651dac16d4a4784d46c40698295e2b67257f198b02a2e7db6fd",
+    "ingress-networking-v1.ncl": "81b2146d67f538e318706ac8834461a3a92496450855ec05c7b7aa8bb3eebb23",
+    "namespace-v1.ncl": "0348fec22e193131fc6abc7153691b10d28131dbb903a628d3ad560982af53c4",
+    "networkpolicy-networking-v1.ncl": "e91842e1d77ed8c3c1bc4fcd4a512f49d9fc991bba691209a266969f4eb501f3",
+    "service-v1.ncl": "10eba0acde50e7f8570c4097f591572041a159900599fa48eadaa2ea60829267",
+    "serviceaccount-v1.ncl": "05f1274f07e17af61f7547143b1ec905d59a5bf20b6818350412e58e23ab8d6a"
+  }
+}

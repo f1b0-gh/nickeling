@@ -69,7 +69,7 @@ establish their coverage.
 
 The separate [Kubernetes API workflow](../.github/workflows/kind.yml) runs the
 same kind driver as local development. Its `Kubernetes API (kind)` job checks
-real API behavior using a digest-pinned Kubernetes 1.34 node image, with an
+real API behavior using a digest-pinned Kubernetes 1.37 node image, with an
 explicit private kubeconfig and automatic cleanup of the owned cluster. It does
 not deploy to an external cluster or establish Scaleway readiness.
 
@@ -95,8 +95,8 @@ CI runs archive verification after its source checks. A dry run does not upload.
 Publish `nickel-util` first, then `nickel-k8s` and `nickel-tf`, and finally
 `nickel-plane`; each dependent crate requires the preceding 0.1.0 packages to
 be available in the registry. Record the source revision and archive hashes.
-Publishing requires a crates.io account with a verified email and a Cargo
-credential configured outside the repository.
+Public publishing requires a verified crates.io account. Keep all credentials
+outside the repository and follow the [registry procedure](#cargo-registry-selection).
 
 ## CLI installation and resources
 
@@ -185,13 +185,31 @@ running that check.
 
 ## Cargo registry selection
 
-Cargo defaults to the `gitea` alias for registry commands in this checkout.
-The checked-in index points to the private `ops` registry on `git.logusoperandi.org`.
-Supply `CARGO_REGISTRIES_GITEA_TOKEN` as `Bearer <token>` through a secret store.
-Use a package reader for builds and a separate writer for publishing.
-Public dependencies continue to resolve from crates.io.
+Maintainers release to Gitea first. The workspace leaves Cargo's registry
+default alone. Public dependencies resolve from crates.io. The manifests
+permit publication to the `gitea` and `crates-io` aliases.
 
-Use `--registry crates-io` for public package checks and installs.
-After a release is verified on Gitea, maintainers can separately publish
-the selected package and version from the same commit using
-`cargo publish -p PACKAGE --registry crates-io`.
+For release commands, create a private Cargo configuration in the ignored
+`.local/gitea.toml` file. Replace the example host and owner with the
+maintainer-supplied sparse index URL, keeping the trailing slash.
+
+```toml
+[registry]
+default = "gitea"
+
+[registries.gitea]
+index = "sparse+https://git.example.org/api/packages/OWNER/cargo/"
+credential-provider = ["cargo:token"]
+```
+
+Supply `CARGO_REGISTRIES_GITEA_TOKEN` as `Bearer <token>` through a secret
+store. Use separate reader and publisher credentials. Check the destination
+explicitly, then remove `--dry-run` only for an authorized release.
+
+```sh
+cargo --config .local/gitea.toml publish --registry gitea -p PACKAGE --dry-run --locked
+```
+
+After verifying the Gitea release, publish the selected version from that
+same commit to crates.io only by explicit decision, using
+`cargo publish -p PACKAGE --registry crates-io --locked`.

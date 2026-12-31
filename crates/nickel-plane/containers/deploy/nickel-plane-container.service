@@ -10,7 +10,7 @@ EnvironmentFile=/etc/nickel-plane-container.conf
 ExecStart=systemd-nspawn --keep-unit --register=no --settings=yes --machine=nickel-plane --uuid=${CONTAINER_UUID} --directory=${CONTAINER_ROOTFS}
 Delegate=yes
 KillMode=mixed
-TimeoutStopSec=1950
+TimeoutStopSec=4950
 Restart=on-failure
 RestartSec=5
 

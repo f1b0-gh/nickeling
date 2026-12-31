@@ -19,48 +19,12 @@ pub struct OpenTofu {
 }
 impl OpenTofu {
     pub fn new(target: OpenTofuTarget) -> Result<Self> {
+        target.validate()?;
         require(
             target.binary.is_absolute(),
             "OpenTofu binary must be an explicit absolute path",
         )?;
         files::open_regular(&target.binary)?;
-        crate::model::validate_id(&target.stack)?;
-        require(
-            (1..=1800).contains(&target.timeout_seconds),
-            "OpenTofu timeout must be 1..1800 seconds",
-        )?;
-        if let Some(backend) = &target.backend_config {
-            require(
-                matches!(backend.kind.as_str(), "s3" | "http") && backend.configuration.is_object(),
-                "Execution backend supports s3/http; local state uses the controller workspace",
-            )?;
-            let fields = backend
-                .configuration
-                .as_object()
-                .ok_or_else(|| Error::Invalid("Backend configuration must be an object".into()))?;
-            for key in fields.keys() {
-                require(
-                    !["password", "username", "access_key", "secret_key", "token"]
-                        .contains(&key.as_str()),
-                    "Supply backend credentials through the protected credential file",
-                )?;
-            }
-            if backend.kind == "http" {
-                require(
-                    fields.get("address").is_some_and(Value::is_string)
-                        && fields.get("lock_address").is_some_and(Value::is_string)
-                        && fields.get("unlock_address").is_some_and(Value::is_string),
-                    "HTTP state address, lock_address and unlock_address are required",
-                )?;
-            } else {
-                require(
-                    fields.get("bucket").is_some_and(Value::is_string)
-                        && fields.get("key").is_some_and(Value::is_string)
-                        && fields.get("use_lockfile") == Some(&Value::Bool(true)),
-                    "S3 state bucket/key and use_lockfile=true are required",
-                )?;
-            }
-        }
         Ok(Self { target })
     }
     fn identity(&self, context: &Context) -> Value {
@@ -235,11 +199,24 @@ impl OpenTofu {
         let command = self
             .command(context, &arguments)
             .map_err(|_| self.failure(context, phase, Cause::Io, None))?;
-        let output = process::capture_outcome(
-            command,
-            Duration::from_secs(self.target.timeout_seconds),
-            16 * 1024 * 1024,
-        )
+        const CAPTURE_LIMIT: usize = 16 * 1024 * 1024;
+        let applying = matches!(phase, Phase::Apply);
+        let seconds = if applying {
+            self.target.apply_timeout_seconds
+        } else {
+            self.target.timeout_seconds
+        };
+        let timeout = Duration::from_secs(seconds);
+        let output = if applying {
+            process::capture_interruptible(
+                command,
+                timeout,
+                CAPTURE_LIMIT,
+                Duration::from_secs(300),
+            )
+        } else {
+            process::capture_outcome(command, timeout, CAPTURE_LIMIT)
+        }
         .map_err(|error| {
             let cause = match error {
                 nickel_util::error::Error::ProcessSpawn { .. } => Cause::Spawn,
@@ -249,14 +226,21 @@ impl OpenTofu {
             self.failure(context, phase, cause, None)
         })?;
         let cause = match &output.completion {
-            process::Completion::Exited(status) if status.success() => return Ok(output),
+            process::Completion::Exited(status)
+                if status.success()
+                    || (matches!(phase, Phase::Plan)
+                        && args.contains(&"-detailed-exitcode")
+                        && status.code() == Some(2)) =>
+            {
+                return Ok(output)
+            }
             process::Completion::Exited(status) => status
                 .code()
                 .map(Cause::Exit)
                 .unwrap_or_else(|| Cause::Signal(status.signal().unwrap_or(0))),
-            process::Completion::TimedOut => Cause::Timeout(self.target.timeout_seconds),
+            process::Completion::TimedOut => Cause::Timeout(seconds),
             process::Completion::OutputLimit { stream } => {
-                Cause::OutputLimit(*stream, 16 * 1024 * 1024)
+                Cause::OutputLimit(*stream, CAPTURE_LIMIT)
             }
         };
         Err(self.failure(context, phase, cause, Some(&output)))
@@ -477,8 +461,8 @@ fn summary(plan: &Value) -> ChangeSummary {
                 .unwrap_or_default();
             let create = actions.contains(&json!("create"));
             let delete = actions.contains(&json!("delete"));
-            result.creates += usize::from(create);
-            result.deletes += usize::from(delete);
+            result.creates += usize::from(create && !delete);
+            result.deletes += usize::from(delete && !create);
             result.replacements += usize::from(create && delete);
             result.updates +=
                 usize::from(actions.contains(&json!("update")) || actions.contains(&json!("read")));
@@ -520,7 +504,20 @@ impl Backend for OpenTofu {
     fn observe(&mut self, context: &Context) -> Result<Observation> {
         let overlay = self.prepare_workspace(context)?;
         let state = self.state(context)?;
-        let (plan, _) = self.plan(context, "observation.tfplan", false)?;
+        // Only reviewed operations need a saved plan. A normal exit with code
+        // two means drift exclusively for plan -detailed-exitcode.
+        let probe = self.run(
+            context,
+            &[
+                "plan",
+                "-input=false",
+                "-no-color",
+                "-lock-timeout=0s",
+                "-detailed-exitcode",
+            ],
+        )?;
+        let drifted = matches!(probe.completion, process::Completion::Exited(status) if status.code() == Some(2));
+        drop(probe);
         let exists = state["values"]["root_module"]["resources"]
             .as_array()
             .is_some_and(|a| !a.is_empty());
@@ -539,7 +536,7 @@ impl Backend for OpenTofu {
         }
         Ok(Observation {
             exists,
-            drifted: summary(&plan).changed(),
+            drifted,
             readiness: Readiness::Unsupported,
             outputs: select_outputs(
                 &root,
@@ -639,5 +636,30 @@ impl Backend for OpenTofu {
     fn remove(&mut self, context: &Context, observed: &Observation) -> Result<Observation> {
         let plan = self.prepare_removal(context, observed, "remove")?;
         self.execute_removal(context, &plan)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn replacements_are_distinct_from_standalone_creates_and_deletes() {
+        let mut plan = json!({"resource_changes":[
+            {"change":{"actions":["delete","create"]}},
+            {"change":{"actions":["create","delete"]}}
+        ]});
+        let replacements = summary(&plan);
+        assert!(replacements.changed());
+        assert_eq!(
+            (
+                replacements.creates,
+                replacements.deletes,
+                replacements.replacements
+            ),
+            (0, 0, 2)
+        );
+        plan["resource_changes"][1] = json!({"change":{"actions":["delete"]}});
+        let mixed = summary(&plan);
+        assert_eq!((mixed.deletes, mixed.replacements), (1, 1));
     }
 }

@@ -7,6 +7,11 @@ profile lives in this package and shares the same application modules.
 This first version operates on public configuration for an existing cluster.
 It does not install Kubernetes, apply resources, manage nodes or upgrade hosts.
 
+For new configurations in this checkout, use `profiles.v1_37.kubernetes` or
+`profiles.v1_37.k3s`. These profiles and the Job contract require the checkout
+compiler and its matching resources. The published 0.1.0 packages only cover
+the original nine resource kinds on 1.34.
+
 ## Build and use
 
 Run from the workspace root on x86_64 Linux, with Nix, Bubblewrap, `prlimit`
@@ -52,7 +57,7 @@ append other supported raw resources to its returned array.
 ```nickel
 let profiles = import "/libraries/nickel-k8s/profiles.ncl" in
 let application = import "/libraries/nickel-k8s/application.ncl" in
-let platform = profiles.k3s { networkPolicy = true } in
+let platform = profiles.v1_37.k3s { networkPolicy = true } in
 {
   target = platform,
   resources = application platform {
@@ -69,7 +74,7 @@ example permits the specified Traefik pods to reach port 8080 and permits DNS
 to the specified CoreDNS pods. Check selectors against your actual cluster.
 NetworkPolicy enforcement requires a functioning supporting controller/CNI.
 
-Both `profiles.kubernetes { ... }` and `profiles.k3s { ... }` take explicit
+Both `profiles.v1_37.kubernetes { ... }` and `profiles.v1_37.k3s { ... }` take explicit
 capabilities: `ingressClass`, `storageClass`, and `networkPolicy`. Defaults are
 null/null/false. Choosing k3s does not assume its optional packaged components
 are enabled. Ingress and PVC resources must use the declared class, including
@@ -83,23 +88,49 @@ of existing Secrets. The local-path example does not provide replicated storage.
 
 ## Supported versions and resources
 
-| Profile | Kubernetes version | Generated schema baseline |
-|---|---|---|
-| kubernetes | 1.34.0 | 1.34.0 |
-| k3s v1.34.1+k3s1 | 1.34.1 | 1.34.0 |
+| Profile function | Kubernetes version | Schema version | k3s build |
+|---|---|---|---|
+| `profiles.v1_37.kubernetes` | 1.37.0 | 1.37.0 | — |
+| `profiles.v1_37.k3s` | 1.37.0 | 1.37.0 | [v1.37.0+k3s1](https://github.com/k3s-io/k3s/releases/tag/v1.37.0%2Bk3s1) |
+| `profiles.kubernetes` | 1.34.0 | 1.34.0 | — |
+| `profiles.k3s` | 1.34.1 | 1.34.0 | v1.34.1+k3s1 |
 
-These are reproducible compatibility baselines, not recommendations to install
-old releases. Unsupported combinations fail; no latest-version resolution or
-implicit fallback occurs. The selected ten JSON schemas are byte-identical
-between 1.34.0 and 1.34.1 at the pinned upstream source revisions, recorded in
-`nickel/contracts/upstream/schema-equivalence.json`. There is no k3s 1.34.0
-release. The profile records `kubernetesVersion` and `schemaVersion` separately.
+Each row identifies an offline API contract. Choose a maintained patch release
+for the cluster and check its admission rules and feature gates separately.
+[Kubernetes 1.34 reached end of life on 27 October 2026](https://kubernetes.io/releases/1.34/).
+The unversioned functions retain their original meaning for compatibility.
 
-The contracts are unmodified files from
-[nickel-kubernetes](https://github.com/nickel-lang/nickel-kubernetes/tree/f3a310db82a408d7e1935b98f7ce103263df5035),
-including its required `.js2n-lib`. Revision, per-file SHA-256 and license are
-retained in `nickel/contracts/upstream/`. Extending versions or kinds requires
-an explicit reviewed bundle update.
+To change targets, select the new function explicitly and review the rendered
+manifest before creating a new lock. Locks fingerprint the complete library.
+To reproduce an earlier render, supply its original configuration directory
+and matching resource tree. Changing the tree invalidates the old lock even
+if the rendered objects match. The compiler rejects unknown combinations and
+cannot validate a 1.37 target with a 1.34-only resource tree.
+
+For example, the last 1.34-only resource tree with Jobs is available from
+the [main revision before this change](https://github.com/f1b0-gh/nickeling/tree/6f17a46d682fee0efcf1ccfd5d0d73d8d1e298ab/crates/nickel-k8s).
+From the repository root, extract it to a new directory without changing the
+working tree. Keep the directory while using the old lock.
+
+```sh
+legacy=$(mktemp -d)
+git archive 6f17a46d682fee0efcf1ccfd5d0d73d8d1e298ab crates/nickel-k8s |
+  tar -x -C "$legacy"
+cargo run -p nickel-k8s --locked -- render --resources "$legacy/crates/nickel-k8s" \
+  --config "$ORIGINAL_CONFIG" --lock "$ORIGINAL_LOCK"
+```
+
+For the nine-kind release use the
+[0.1.0 archive](../../docs/development.md#cli-installation-and-resources).
+Keep configuration imports and sibling modules unchanged in both cases.
+
+The [1.37 provenance record](nickel/contracts/v1.37.0/provenance.json) pins
+the ten strict JSON schemas, the generator and the resulting modules.
+[Reproduction instructions](CONTRACTS.md) explain
+how to compare generated contracts. The original 1.34 modules come from
+[nickel-kubernetes](https://github.com/nickel-lang/nickel-kubernetes/tree/f3a310db82a408d7e1935b98f7ce103263df5035).
+For k3s 1.34.1, [all ten schemas match 1.34.0 byte for byte](nickel/contracts/upstream/schema-equivalence.json).
+The profile records `kubernetesVersion` and `schemaVersion` separately.
 
 Supported kinds: Namespace, ConfigMap, Service, ServiceAccount,
 PersistentVolumeClaim, Deployment, StatefulSet, Job, Ingress and NetworkPolicy.
@@ -139,7 +170,7 @@ See the [source provenance](../../docs/extraction.md).
 `nickel/composition.ncl` provides `define Input build` for typed Nickel functions
 and `compose target {componentName = [resources...], ...}` to assemble named
 components. The normal domain validation still checks every resource and rejects
-duplicate Kubernetes identities. Choose `profiles.k3s` or `profiles.kubernetes`
+duplicate Kubernetes identities. Choose `profiles.v1_37.k3s` or `profiles.v1_37.kubernetes`
 explicitly; composition does not introduce a separate k3s resource model.
 
 ```nickel
@@ -149,7 +180,7 @@ let settings = c.define {name | String} (fun p => [{
   apiVersion="v1", kind="ConfigMap",
   metadata={name=p.name, namespace="demo"}, data={mode="production"},
 }]) in
-c.compose (profiles.kubernetes {}) {settings=settings {name="web"}}
+c.compose (profiles.v1_37.kubernetes {}) {settings=settings {name="web"}}
 ```
 
 Rust callers can use `check_value` for already evaluated JSON through the same
