@@ -100,6 +100,10 @@ c.compose (profiles.v1_37.kubernetes {}) {
 ```
 
 Reuse `settings` with different names and values to compose more resources.
+Try changing `mode` from `"safe"` to `true`. Nickel rejects the Boolean
+before the compiler writes a manifest. A typo such as `"saef"` still passes
+the string check. To catch it, restrict the contract to the allowed modes.
+
 The complete example is
 [`composed-configmap.ncl`](crates/nickel-k8s/examples/composed-configmap.ncl).
 The `/libraries/` imports refer to libraries mounted by the confined evaluator.
@@ -157,7 +161,10 @@ pinning and native tool preparation.
 
 ## Try it
 
-From the root of a source checkout:
+Start at the root of a source checkout with the
+[Linux prerequisites](#installation-and-resources). Build the pinned Nickel
+engine and render the example above. Nix and Cargo may download dependencies.
+Rendering does not contact a cluster.
 
 ```sh
 NICKELING_ROOT=$(pwd -P)
@@ -169,7 +176,11 @@ cargo run -p nickel-k8s --locked -- render \
   --resources "$NICKELING_ROOT/crates/nickel-k8s"
 ```
 
-The result is a JSON manifest. No cluster is contacted.
+Look in the JSON `List` for one `ConfigMap` named `settings` in the `demo`
+namespace. Its `data.mode` is `"safe"`. The
+[workflow test](crates/nickel-k8s/tests/workflow.rs) checks this manifest
+and shows why a lock made before changing the value cannot be reused.
+
 The [OpenTofu example](crates/nickel-tf/README.md) uses `terraform_data` and
 needs neither a cloud account nor an external provider.
 
