@@ -183,8 +183,17 @@ fn deployment_projects_regular_files_and_uses_a_private_store_below_the_mount(
         controller["securityContext"]["seccompProfile"],
         json!({"type":"Localhost","localhostProfile":format!("nickeling/{profile}")})
     );
-    let filter: serde_json::Value =
-        serde_json::from_slice(&fs::read(root().join("deploy").join(profile))?)?;
+    let bytes = fs::read(root().join("deploy").join(profile))?;
+    let digest = files::hash(&bytes);
+    assert_eq!(
+        spec["nodeSelector"],
+        json!({
+            "kubernetes.io/os": "linux",
+            "kubernetes.io/arch": "amd64",
+            "nickeling.io.node-restriction.kubernetes.io/seccomp": format!("amd64-v1-{}", &digest[..16]),
+        })
+    );
+    let filter: serde_json::Value = serde_json::from_slice(&bytes)?;
     assert_eq!(filter["defaultAction"], "SCMP_ACT_ERRNO");
     assert_eq!(filter["architectures"], json!(["SCMP_ARCH_X86_64"]));
     for rule in filter["syscalls"].as_array().ok_or("syscalls")? {
