@@ -13,14 +13,18 @@ and a real Kubernetes API on kind. The kind CI Deployment test exercises
 clusters, cloud recovery or Proxmox VMs. The Proxmox example supports
 offline validation and rendering.
 
-This guide describes 0.1.2. Read the [upgrade notes](../../docs/releases.md#upgrading-to-012)
-before deploying the new Kubernetes template. See the
-[0.1.1 guide](https://github.com/f1b0-gh/nickeling/blob/v0.1.1/crates/nickel-plane/GUIDE.md)
-for the previous deployment procedure. The
+This guide describes the development checkout. The
+[0.1.1 release](https://github.com/f1b0-gh/nickeling/blob/v0.1.1/crates/nickel-plane/GUIDE.md)
+includes the Kubernetes and OpenTofu adapters only. The
 [published 0.1.0 guide](https://github.com/f1b0-gh/nickeling/blob/05cae8306879dc2f9ca699525de5e2904b32fd42/crates/nickel-plane/GUIDE.md)
 covers the earlier binary. The separate apply timeout, binding protections,
 backend restrictions and CA bundle handling are detailed in the
 [upgrade notes](../../docs/releases.md#upgrading-to-011).
+
+The [0.1.2 release](https://github.com/f1b0-gh/nickeling/tree/v0.1.2/crates/nickel-plane)
+includes the same two adapters. Read the [0.1.2 upgrade notes](../../docs/releases.md#upgrading-to-012)
+before applying its Kubernetes template. Eligible nodes now require the
+verified seccomp profile label.
 
 ## Build and local use
 
