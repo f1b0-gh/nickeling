@@ -12,7 +12,8 @@ actual pinned Nickel and OpenTofu, synthetic recovery backends, and a disposable
 Kubernetes HTTP fixture. No live cluster or Proxmox VM has been qualified. The
 Proxmox example is an offline schema/render/native-validation example.
 
-This guide describes 0.1.1. The [published 0.1.0 guide](https://github.com/f1b0-gh/nickeling/blob/05cae8306879dc2f9ca699525de5e2904b32fd42/crates/nickel-plane/GUIDE.md)
+This guide describes the checkout. See the [0.1.1 guide](https://github.com/f1b0-gh/nickeling/blob/v0.1.1/crates/nickel-plane/GUIDE.md)
+for the published release. The [published 0.1.0 guide](https://github.com/f1b0-gh/nickeling/blob/05cae8306879dc2f9ca699525de5e2904b32fd42/crates/nickel-plane/GUIDE.md)
 covers the earlier binary. The separate apply timeout, binding protections,
 backend restrictions and CA bundle handling are detailed in the
 [upgrade notes](../../docs/releases.md#upgrading-to-011).
@@ -190,6 +191,12 @@ resets attempt counts and deadlines once; new revisions reset them too. Persiste
 ownership, policy or stale-plan conflicts may be checked again, but retries never
 bypass those checks, authorize adoption, or substitute a new plan for an explicitly
 approved operation.
+
+In 0.1.1, a successful planning retry can still report the earlier failure.
+In this checkout, `plan --retry-failed` clears the stale error when the new
+plan is ready. A failed workload rollout still reports Failed. Review the
+new plan before approving it.
+
 SIGINT and SIGTERM stop at safe boundaries after the current bounded operation
 finishes.
 Watch events are coalesced with at least one second between service cycles.
@@ -439,7 +446,11 @@ options, including inline headers and customer encryption keys, are refused.
 Keep all field values and paths free of secrets.
 
 Credentials belong in the private environment file. Backends must actually
-support their native locking protocol; remote backends are not live-qualified.
+support their native locking protocol. The
+[HTTP recovery fixture](tests/http_recovery.py) uses a loopback server and
+the pinned OpenTofu engine. It checks refusal of a competing lock and restart
+after a successful state write followed by a read outage. External backend
+implementations and cloud providers still need separate testing.
 Generated compiler artifacts cannot supply their own backend or module blocks.
 A reserved built-in `terraform_data.nickel_plane_ownership` resource binds native
 state to the controller/store/unit; existing foreign state is refused. It is
@@ -497,6 +508,8 @@ separate explicit integration and are unsupported here.
   containing Nix and the locked closures; the runtime must support unprivileged
   Bubblewrap namespaces. The Kubernetes controller requires a
   [node-local seccomp profile and a running pod check](deploy/SECCOMP.md).
+  To exercise `serve` and PVC reattachment on a disposable node, use the
+  [kind Deployment test](../../docs/kubernetes-testing.md#optional-controller-deployment-test).
   The initializer keeps the runtime default. Neither container needs
   privileged mode or added capabilities. The service templates remain
   experimental.
@@ -539,7 +552,10 @@ cargo build -p nickel-plane -p nickel-tf --locked
 NICKELING_ROOT=$(pwd -P)
 PLANE_BIN="$NICKELING_ROOT/target/debug/nickel-plane" \
   TF_BIN="$NICKELING_ROOT/target/debug/nickel-tf" \
-  python3 crates/nickel-plane/tests/local_e2e.py
+  python3 -B crates/nickel-plane/tests/local_e2e.py
+PLANE_BIN="$NICKELING_ROOT/target/debug/nickel-plane" \
+  TF_BIN="$NICKELING_ROOT/target/debug/nickel-tf" \
+  python3 -B crates/nickel-plane/tests/http_recovery.py
 ```
 
 If `CARGO_TARGET_DIR` is set, use its binary paths instead of `target/debug`.

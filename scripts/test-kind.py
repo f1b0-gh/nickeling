@@ -62,6 +62,8 @@ def report(output, summary):
              "Scope: local kind API semantics; not live k3s or production qualification.",
              "Reproduction: python3 scripts/test-kind.py", "Evidence: reproduce.json, result.json, tests.log",
              "Source: crates/nickel-plane/tests/kubernetes_real.rs"]
+    if "controller_image_id" in summary:
+        lines.append("Deployment restart: " + ("passed" if "controller_restart" in summary else "incomplete"))
     details = [f"{test['outcome']}: {test['name']}" for test in summary.get("test_outcomes", [])]
     details.extend(summary.get("findings", []))
     # A4, one page; the JSON retains full names and any additional findings.
@@ -211,6 +213,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, help="New private evidence directory, outside crate resources")
     parser.add_argument("--filter", default="", help="Rust test name filter, for targeted diagnosis")
+    parser.add_argument("--controller-image", help="Also test serve and PVC recovery with a trusted local NAME:TAG")
     args = parser.parse_args()
     os.umask(0o077)
     os.environ["KIND_EXPERIMENTAL_PROVIDER"] = "docker"
@@ -236,8 +239,13 @@ def main():
     summary = {"cluster":name, "image":IMAGE, "image_preexisting":image_preexisting,
                "kind":run([str(kind), "version"]).stdout.strip(),
                "started_at":time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    command_line = ["python3", "scripts/test-kind.py", "--filter", args.filter]
+    if args.controller_image is not None:
+        import kind_serve
+        summary["controller_image_id"] = kind_serve.local_image(run, args.controller_image)
+        command_line.extend(["--controller-image", args.controller_image])
     fingerprints = source_fingerprints()
-    (output / "reproduce.json").write_text(json.dumps({"command":["python3", "scripts/test-kind.py", "--filter", args.filter],
+    (output / "reproduce.json").write_text(json.dumps({"command":command_line,
         "image":IMAGE,"source_revision":run(["git", "rev-parse", "HEAD"]).stdout.strip(),
         "kind_path":str(kind),"kubectl_path":str(kubectl),"nickel_path":str(nickel),
         "kind_version":summary["kind"],"rustc":run(["rustc", "--version"]).stdout.strip(),
@@ -311,6 +319,11 @@ def main():
             tail = log.read().decode("utf-8", errors="replace")
         summary["test_outcomes"] = [{"name":name,"outcome":outcome} for name, outcome in
             re.findall(r"^test ([A-Za-z0-9_:]+) \.\.\. (ok|FAILED|ignored)", tail, re.MULTILINE)]
+        if summary["tests_exit_code"] == 0 and args.controller_image is not None:
+            print("Testing the controller Deployment and PVC recovery", flush=True)
+            summary["controller_restart"] = kind_serve.exercise(
+                run, kind, name, node, admin, ca, args.controller_image, summary["controller_image_id"])
+            print("Controller retained the ConfigMap UID through a new Pod and desired revision", flush=True)
         summary["source_changed_during_run"] = source_fingerprints() != fingerprints
         if summary["tests_exit_code"]:
             raise RuntimeError("Real Kubernetes API tests failed")
@@ -325,6 +338,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (RuntimeError, subprocess.TimeoutExpired, KeyboardInterrupt) as error:
+    except (RuntimeError, ValueError, subprocess.TimeoutExpired, KeyboardInterrupt) as error:
         print(str(error), file=sys.stderr)
         sys.exit(1)

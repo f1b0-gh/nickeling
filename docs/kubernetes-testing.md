@@ -67,6 +67,37 @@ no StorageClass. The unbound PVC remains NotReady. These tests do not resize PVC
 update immutable StatefulSet claim templates, provision storage, or start Pods.
 Their service account gains only namespaced PVC and StatefulSet access.
 
+## Optional controller Deployment test
+
+From a development checkout, supply a trusted controller image already loaded
+into the local Docker daemon. Use an explicit local tag such as
+`nickel-plane:kind-test`. The image must meet the
+[template requirements](../crates/nickel-plane/GUIDE.md#examples-and-qualification)
+and provide `nickel-plane` on its PATH for the read-only status check.
+The checkout's test driver adds this option after the 0.1.1 release.
+
+```sh
+python3 scripts/test-kind.py --controller-image nickel-plane:kind-test
+```
+
+This runs the API suite and then starts the [rendered Deployment](../crates/nickel-plane/deploy/kubernetes.ncl)
+with its normal `serve` arguments. The driver checks the loaded image ID,
+prevents image pulls for both containers and installs the checked-in seccomp
+profile only on its own disposable node. It creates a private PVC, a
+short-lived token and a role limited to reading, watching, creating and
+patching ConfigMaps in the disposable `demo` namespace. The token cannot
+delete the test object or read Secrets.
+
+The [fixture](../scripts/fixtures/serve.ncl) manages one ConfigMap.
+After observing Applied and Ready, the driver changes the desired message
+and restarts the Deployment to refresh the subPath mount. It expects a new
+Pod UID and revision, the same PVC and ConfigMap UIDs, and the new message.
+`result.json` records the image ID and both observations. The default CI
+kind job runs without a controller image and skips this additional test.
+A successful run covers the supplied image and kind storage driver only.
+
+## Cleanup and evidence
+
 The driver always attempts to remove its own cluster after success, failure or
 interruption. It verifies the cluster label before deletion. Existing clusters
 and images are preserved. An image first fetched by this run is removed only
