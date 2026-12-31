@@ -106,3 +106,13 @@ fn catalog_rejects_embedded_backend_credentials_before_evaluation(
     assert!(!error.to_string().contains("private-marker"));
     Ok(())
 }
+
+#[cfg(not(feature = "edge"))]
+#[test]
+fn edge_requires_an_explicit_build_feature() {
+    assert!(serde_json::from_value::<BackendKind>(json!("edge")).is_err());
+    let target = json!({"backend":"edge","config":{
+        "tenant":"tenant","deployment":"service","edge":"edge","directory":"/srv/assignments"
+    }});
+    assert!(serde_json::from_value::<nickel_plane::targets::Target>(target).is_err());
+}

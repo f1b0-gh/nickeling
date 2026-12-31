@@ -38,10 +38,15 @@ work. A timeout or lost response leaves the result uncertain.
 | Kubernetes create issued, UID unknown | Read the object. A candidate needs explicit approval of its exact UID. Binding approval performs no API mutation. A missing candidate leaves the intent unresolved. |
 | Kubernetes UID saved | Resume initialization under the same authority and check the recorded patch preconditions. Changed authority requires review. |
 | Kubernetes delete issued | Recover by reading. Remaining UIDs require a fresh approval. Unknown create intents can still prevent completion. |
+| Edge assignment issued | Check the store owner and compare the assignment with the recorded inventory or interrupted operation. A matching assignment keeps its generation while the agent retries. |
 
 [Creation](src/adapters/kubernetes/creation.rs) defers unrelated updates and
 pruning. A later plan covers that work. [OpenTofu](src/adapters/opentofu.rs)
 keeps the reviewed native plan separate from routine drift observation.
+The [optional edge adapter](src/adapters/edge.rs) binds approval to the
+management directory and uses the same open directory for locking and
+publication. The management service owns health reports. A failed report
+blocks dependent units without triggering another promotion.
 
 ## Removal and backup
 

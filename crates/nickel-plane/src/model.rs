@@ -7,6 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 pub enum BackendKind {
     Kubernetes,
     OpenTofu,
+    #[cfg(feature = "edge")]
+    Edge,
 }
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -176,6 +178,17 @@ impl Instance {
             match (unit.backend, &unit.schema) {
                 (BackendKind::OpenTofu, Some(schema)) => validate_id(schema)?,
                 (BackendKind::Kubernetes, None) => (),
+                #[cfg(feature = "edge")]
+                (BackendKind::Edge, None) => {
+                    require(
+                        unit.bindings.is_empty() && unit.outputs.is_empty(),
+                        "Edge releases cannot use bindings or expose outputs",
+                    )?;
+                    require(
+                        self.policy.deletion == Deletion::Retain,
+                        "Edge deployments require the retain policy",
+                    )?;
+                }
                 _ => {
                     return Err(Error::Invalid(
                         "Only OpenTofu units require a schema bundle name".into(),

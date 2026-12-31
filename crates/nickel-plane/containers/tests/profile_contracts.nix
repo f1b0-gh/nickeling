@@ -31,6 +31,7 @@ let
   ];
 in assert pkgs.lib.all accepts [
   profile
+  (profile // { adapters = [ "edge" ]; })
   (profile // { adapters = [ "opentofu" ]; })
   (profile // { adapters = [ "kubernetes" ]; })
 ];
