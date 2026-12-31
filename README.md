@@ -68,7 +68,7 @@ utilities can be used without running Nickel. Your tool owns its configuration
 model and execution policy; the library supplies the shared input-handling and
 evaluation machinery. See the [library guide](crates/nickel-util/README.md).
 
-Once 0.1.1 is available in your registry, add the library to your `Cargo.toml`.
+Add the library to your `Cargo.toml`.
 
 ```toml
 [dependencies]
@@ -106,6 +106,10 @@ c.compose (profiles.v1_37.kubernetes {}) {
 ```
 
 Reuse `settings` with different names and values to compose more resources.
+Try changing `mode` from `"safe"` to `true`. Nickel rejects the Boolean
+before the compiler writes a manifest. A typo such as `"saef"` still passes
+the string check. To catch it, restrict the contract to the allowed modes.
+
 The complete example is
 [`composed-configmap.ncl`](crates/nickel-k8s/examples/composed-configmap.ncl).
 The `/libraries/` imports refer to libraries mounted by the confined evaluator.
@@ -114,9 +118,9 @@ The [release record](docs/releases.md) tracks source revisions and archive check
 
 ## Installation and resources
 
-The commands below select **0.1.1**. Check the [release record](docs/releases.md)
-for availability. For an unpublished revision, use the source checkout
-instructions below and keep its matching resources.
+The commands below install **0.1.1** from crates.io. Use the matching
+[resource files](https://github.com/f1b0-gh/nickeling/tree/v0.1.1/crates)
+and check the [archive hashes](docs/releases.md#published-011-packages).
 
 The current crates target Linux; pinned engines and examples target x86_64 Linux.
 Building requires stable Rust and a C compiler. Evaluating Nickel also requires
@@ -164,7 +168,10 @@ pinning and native tool preparation.
 
 ## Try it
 
-From the root of a source checkout:
+Start at the root of a source checkout with the
+[Linux prerequisites](#installation-and-resources). Build the pinned Nickel
+engine and render the example above. Nix and Cargo may download dependencies.
+Rendering does not contact a cluster.
 
 ```sh
 NICKELING_ROOT=$(pwd -P)
@@ -176,7 +183,11 @@ cargo run -p nickel-k8s --locked -- render \
   --resources "$NICKELING_ROOT/crates/nickel-k8s"
 ```
 
-The result is a JSON manifest. No cluster is contacted.
+Look in the JSON `List` for one `ConfigMap` named `settings` in the `demo`
+namespace. Its `data.mode` is `"safe"`. The
+[workflow test](crates/nickel-k8s/tests/workflow.rs) checks this manifest
+and shows why a lock made before changing the value cannot be reused.
+
 The [OpenTofu example](crates/nickel-tf/README.md) uses `terraform_data` and
 needs neither a cloud account nor an external provider.
 
