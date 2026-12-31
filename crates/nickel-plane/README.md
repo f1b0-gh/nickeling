@@ -68,3 +68,5 @@ They do not qualify a production cluster, a Proxmox VM or distributed leader ele
 Crossplane, but this controller does not implement its APIs, providers or packages.
 
 [Published source](https://github.com/f1b0-gh/nickeling/tree/05cae8306879dc2f9ca699525de5e2904b32fd42/crates/nickel-plane) · [0.1.0 archive checksum](https://crates.io/api/v1/crates/nickel-plane/0.1.0)
+
+[Architecture](ARCHITECTURE.md)

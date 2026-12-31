@@ -1,7 +1,6 @@
 # Nickeling
 
-Composable [Nickel](https://nickel-lang.org/) configuration and reusable Rust
-building blocks for infrastructure tooling.
+A configuration error can reach several environments before anyone sees the generated deployment. Nickeling lets infrastructure tools evaluate [Nickel](https://nickel-lang.org/) configurations under explicit limits and inspect the resulting Kubernetes and OpenTofu inputs.
 
 Use `nickel-util` to build tools that load, snapshot and evaluate configuration
 under explicit resource limits. Use the independent Kubernetes and OpenTofu
