@@ -7,7 +7,8 @@
   in {
     packages.${system}.nickel = pkgs.nickel;
     devShells.${system}.default = pkgs.mkShell {
-      packages = [ pkgs.nickel pkgs.rustc pkgs.cargo pkgs.clippy pkgs.rustfmt pkgs.bubblewrap pkgs.util-linux ];
+      RUSTUP_TOOLCHAIN = "1.101.0";
+      packages = [ pkgs.nickel pkgs.rustup pkgs.bubblewrap pkgs.util-linux ];
     };
   };
 }
