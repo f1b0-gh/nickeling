@@ -7,9 +7,9 @@ profile lives in this package and shares the same application modules.
 This first version operates on public configuration for an existing cluster.
 It does not install Kubernetes, apply resources, manage nodes or upgrade hosts.
 
-For new configurations in this checkout, use `profiles.v1_37.kubernetes` or
-`profiles.v1_37.k3s`. These profiles and the Job contract require the checkout
-compiler and its matching resources. The published 0.1.0 packages only cover
+For new configurations, use `profiles.v1_37.kubernetes` or
+`profiles.v1_37.k3s`. These profiles and the Job contract require the 0.1.1
+compiler and matching resources. The published 0.1.0 packages only cover
 the original nine resource kinds on 1.34.
 
 ## Build and use
@@ -98,7 +98,9 @@ of existing Secrets. The local-path example does not provide replicated storage.
 Each row identifies an offline API contract. Choose a maintained patch release
 for the cluster and check its admission rules and feature gates separately.
 [Kubernetes 1.34 reached end of life on 27 October 2026](https://kubernetes.io/releases/1.34/).
-The unversioned functions retain their original meaning for compatibility.
+**Deprecated in 0.1.1.** The unversioned `profiles.kubernetes` and
+`profiles.k3s` functions retain their original 1.34 meaning for compatibility.
+Use the explicit 1.37 functions for new work.
 
 To change targets, select the new function explicitly and review the rendered
 manifest before creating a new lock. Locks fingerprint the complete library.
@@ -121,7 +123,7 @@ cargo run -p nickel-k8s --locked -- render --resources "$legacy/crates/nickel-k8
 ```
 
 For the nine-kind release use the
-[0.1.0 archive](../../docs/development.md#cli-installation-and-resources).
+[0.1.0 archive](https://crates.io/api/v1/crates/nickel-k8s/0.1.0/download).
 Keep configuration imports and sibling modules unchanged in both cases.
 
 The [1.37 provenance record](nickel/contracts/v1.37.0/provenance.json) pins

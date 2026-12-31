@@ -69,6 +69,7 @@ fn observe(desired: Value, mut actual: Value) -> Result<bool> {
             mutations: 0,
         },
         target: KubernetesTarget {
+            private_diagnostics: false,
             server: "https://cluster.example".into(),
             namespace: "test".into(),
             ca_file: None,

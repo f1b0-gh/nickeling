@@ -339,3 +339,57 @@ fn observation_detects_drift_without_a_second_show_or_a_saved_plan() -> Result<(
     }
     Ok(())
 }
+
+#[test]
+fn pinned_apply_timeout_persists_completed_resources_and_releases_the_state_lock() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700))?;
+    let binary = std::env::var_os("TOFU_BIN").ok_or_else(|| {
+        nickel_plane::Error::Invalid("TOFU_BIN must select OpenTofu 1.13.2".into())
+    })?;
+    let mut engine = OpenTofu::new(OpenTofuTarget {
+        binary: binary.into(),
+        stack: "interrupt".into(),
+        credentials: None,
+        backend_config: None,
+        timeout_seconds: 60,
+        apply_timeout_seconds: 3,
+        private_diagnostics: false,
+    })?;
+    let mut ctx = context(dir.path())?;
+    // This trusted native fixture bypasses compilation. Project configurations
+    // still cannot use provisioners. The only subprocess is sleep, without a shell.
+    ctx.artifact["resource"] = json!({"terraform_data":{
+        "saved":{"input":"before-interrupt"},
+        "slow":{"depends_on":["terraform_data.saved"],"input":"in-progress",
+            "provisioner":[{"local-exec":{"interpreter":["/usr/bin/sleep"],"command":"15"}}]}
+    }});
+    let observed = engine.observe(&ctx)?;
+    let plan = engine.prepare_change(&ctx, &observed, "interrupt")?;
+    let error = engine.execute_change(&ctx, &plan).unwrap_err().to_string();
+    assert!(error.contains("timeout after 3s"), "{error}");
+    assert!(!dir
+        .path()
+        .join(".terraform.tfstate.lock.info")
+        .try_exists()?);
+    let state: Value =
+        serde_json::from_slice(&std::fs::read(dir.path().join("terraform.tfstate"))?)?;
+    let resources = state["resources"].as_array().unwrap();
+    assert!(resources.iter().any(|r| r["name"] == "saved"
+        && r["instances"][0]["attributes"]["output"]["value"] == "before-interrupt"));
+    assert!(resources
+        .iter()
+        .any(|r| r["name"] == "slow" && r["instances"][0]["status"] == "tainted"));
+    // A real subsequent plan must acquire the lock without operator intervention.
+    ctx.interrupted = Some(plan);
+    let recovered = engine.observe(&ctx)?;
+    assert!(recovered.exists && recovered.drifted);
+    assert!(
+        engine
+            .prepare_change(&ctx, &recovered, "retry")?
+            .summary
+            .replacements
+            >= 1
+    );
+    Ok(())
+}

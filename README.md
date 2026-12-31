@@ -2,6 +2,12 @@
 
 A configuration error can reach several environments before anyone sees the generated deployment. Nickeling lets infrastructure tools evaluate [Nickel](https://nickel-lang.org/) configurations under explicit limits and inspect the resulting Kubernetes and OpenTofu inputs.
 
+**Controller safety notice.** Avoid running `nickel-plane` 0.1.0 in managed
+mode. It can send SIGKILL to OpenTofu on an apply timeout or excessive
+output, leaving incomplete state or a stale lock. It can also interpret an
+upstream output as an OpenTofu expression. Upgrade to 0.1.1 and review the
+[upgrade notes and known issues](docs/releases.md#upgrading-to-011).
+
 [Architecture](ARCHITECTURE.md)
 
 Use `nickel-util` to build tools that load, snapshot and evaluate configuration
@@ -62,15 +68,15 @@ utilities can be used without running Nickel. Your tool owns its configuration
 model and execution policy; the library supplies the shared input-handling and
 evaluation machinery. See the [library guide](crates/nickel-util/README.md).
 
-Add the published library to your `Cargo.toml`:
+Once 0.1.1 is available in your registry, add the library to your `Cargo.toml`.
 
 ```toml
 [dependencies]
-nickel-util = "=0.1.0"
+nickel-util = "=0.1.1"
 ```
 
-See [nickel-util on crates.io](https://crates.io/crates/nickel-util/0.1.0) and
-its [API reference](https://docs.rs/nickel-util/0.1.0/nickel_util/).
+See [nickel-util on crates.io](https://crates.io/crates/nickel-util/0.1.1) and
+its [API reference](https://docs.rs/nickel-util/0.1.1/nickel_util/).
 
 ## Container builds
 
@@ -108,12 +114,13 @@ The complete example is
 [`composed-configmap.ncl`](crates/nickel-k8s/examples/composed-configmap.ncl).
 The `/libraries/` imports refer to libraries mounted by the confined evaluator.
 
-The [release record](docs/releases.md) lists the exact source commit and crates.io checksum for each of the four published packages.
+The [release record](docs/releases.md) tracks source revisions and archive checksums.
 
 ## Installation and resources
 
-All four crates are available at version **0.1.0** on crates.io. Choose the
-component you need; Cargo builds its required Rust libraries automatically.
+The commands below select **0.1.1**. Check the [release record](docs/releases.md)
+for availability. For an unpublished revision, use the source checkout
+instructions below and keep its matching resources.
 
 The current crates target Linux; pinned engines and examples target x86_64 Linux.
 Building requires stable Rust and a C compiler. Evaluating Nickel also requires
@@ -121,11 +128,11 @@ Nix, Bubblewrap, `prlimit` and unprivileged user namespaces.
 
 | Component | Install from crates.io |
 | --- | --- |
-| [Kubernetes compiler](https://crates.io/crates/nickel-k8s/0.1.0) | `cargo install --registry crates-io nickel-k8s --version '=0.1.0' --locked` |
-| [OpenTofu compiler](https://crates.io/crates/nickel-tf/0.1.0) | `cargo install --registry crates-io nickel-tf --version '=0.1.0' --locked` |
-| [Controller with both adapters](https://crates.io/crates/nickel-plane/0.1.0) | `cargo install --registry crates-io nickel-plane --version '=0.1.0' --locked` |
-| Kubernetes-only controller | `cargo install --registry crates-io nickel-plane --version '=0.1.0' --locked --no-default-features --features cli,kubernetes` |
-| OpenTofu-only controller | `cargo install --registry crates-io nickel-plane --version '=0.1.0' --locked --no-default-features --features cli,opentofu` |
+| [Kubernetes compiler](https://crates.io/crates/nickel-k8s/0.1.1) | `cargo install --registry crates-io nickel-k8s --version '=0.1.1' --locked` |
+| [OpenTofu compiler](https://crates.io/crates/nickel-tf/0.1.1) | `cargo install --registry crates-io nickel-tf --version '=0.1.1' --locked` |
+| [Controller with both adapters](https://crates.io/crates/nickel-plane/0.1.1) | `cargo install --registry crates-io nickel-plane --version '=0.1.1' --locked` |
+| Kubernetes-only controller | `cargo install --registry crates-io nickel-plane --version '=0.1.1' --locked --no-default-features --features cli,kubernetes` |
+| OpenTofu-only controller | `cargo install --registry crates-io nickel-plane --version '=0.1.1' --locked --no-default-features --features cli,opentofu` |
 
 To install from a source checkout instead, use
 `cargo install --path crates/nickel-k8s --locked` (or the other crate's path),
@@ -144,7 +151,7 @@ shows how to obtain these files without a source checkout. The OpenTofu compiler
 also needs an explicitly prepared schema bundle. Resource directories contain trusted code; project configuration is
 evaluated separately in confinement.
 
-All four components can also be used as Rust libraries. Select version `=0.1.0`
+All four components can also be used as Rust libraries. Select version `=0.1.1`
 from crates.io, or pin the Git source to a reviewed full commit. Set
 `default-features = false` for `nickel-k8s`, `nickel-tf` and `nickel-plane` to omit
 their CLI dependencies. For `nickel-plane`,
@@ -152,9 +159,9 @@ select `features = ["kubernetes"]`, `features = ["opentofu"]`, or both; neither
 adapter is included with default features disabled unless explicitly selected.
 `nickel-util` has no feature flags or CLI dependencies.
 
-API references: [nickel-k8s](https://docs.rs/nickel-k8s/0.1.0/nickel_k8s/),
-[nickel-tf](https://docs.rs/nickel-tf/0.1.0/nickel_tf/), and
-[nickel-plane](https://docs.rs/nickel-plane/0.1.0/nickel_plane/).
+API references: [nickel-k8s](https://docs.rs/nickel-k8s/0.1.1/nickel_k8s/),
+[nickel-tf](https://docs.rs/nickel-tf/0.1.1/nickel_tf/), and
+[nickel-plane](https://docs.rs/nickel-plane/0.1.1/nickel_plane/).
 
 See the [development guide](docs/development.md) for resource layout, source
 pinning and native tool preparation.
@@ -195,9 +202,9 @@ proposed operations; `apply` requires a specific operation and refuses stale
 plans. By default, an instance only observes resources and retains them when
 removed from management.
 
-This checkout adds [Kubernetes and k3s 1.37 profiles](crates/nickel-k8s/GUIDE.md#supported-versions-and-resources)
-and Job support to the nine Kubernetes resource kinds in the 0.1.0 release.
-The original profiles still select the 1.34 contracts. CRDs and Secret
+Version 0.1.1 supports Jobs and [Kubernetes and k3s 1.37 profiles](crates/nickel-k8s/GUIDE.md#supported-versions-and-resources).
+The unversioned `profiles.kubernetes` and `profiles.k3s` functions are deprecated.
+They still select the end-of-life 1.34 contracts for compatibility. CRDs and Secret
 objects are rejected. OpenTofu compilation excludes modules and provisioners.
 See each component's guide for supported inputs and execution limits.
 
@@ -218,9 +225,8 @@ separate qualification.
 
 ## Project status
 
-The [0.1.0 archives](docs/releases.md) identify their source commit. The
-checkout keeps that version number during development. Controller changes in
-the [current guide](crates/nickel-plane/GUIDE.md) can differ from the release.
+Compare the [release notes](docs/releases.md) with the
+[current guide](crates/nickel-plane/GUIDE.md) when using a source checkout.
 Treat `nickel-plane` as experimental and test recovery with disposable resources
 before entrusting it with state.
 

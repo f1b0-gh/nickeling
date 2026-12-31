@@ -147,16 +147,9 @@ scratch store is necessary because the current nickel-util path stages flakes
 before evaluation. No Nix daemon runs inside the container and no host socket is
 bound in.
 
-nspawn masks parts of its `/proc`, which causes Linux to reject Bubblewrap's new
-procfs mount. Initialization therefore mounts a second instance of the **container's**
-procfs beneath `/run/nickel-proc-private`, owned by root with mode 0700. The service
-identity cannot traverse that directory. The mount must remain writable for the
-kernel's nested-mount check; a read-only mount was tested and still rejected. The
-service's filesystem protection preserves this mount's flags, while its directory
-permissions prevent access. The usual nspawn `/proc` masks remain in place. No
-host procfs is bound in, no capability is added to the controller, and Bubblewrap
-still creates its own PID namespace and procfs. See the
-[upstream nspawn issue](https://github.com/systemd/systemd/issues/34226).
+The container retains its normal `/proc` masks. Bubblewrap creates a private
+PID namespace and leaves procfs out of the evaluator filesystem. Initialization
+no longer needs the secondary procfs mount under `/run/nickel-proc-private`.
 
 Nickel itself still runs through nickel-util's Bubblewrap path: separate user,
 mount, PID and network namespaces, only the pinned Nickel closure and read-only

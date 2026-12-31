@@ -143,6 +143,7 @@ fn fixture() -> Result<(Kubernetes<FieldApi>, Context)> {
     let mut k = Kubernetes {
         api: FieldApi::default(),
         target: KubernetesTarget {
+            private_diagnostics: false,
             server: "https://cluster.example".into(),
             namespace: "test".into(),
             ca_file: None,

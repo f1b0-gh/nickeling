@@ -2,7 +2,7 @@
 publish = ["gitea", "crates-io"]
 license = "Apache-2.0"
 name = "nickel-util"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Shared primitives for bounded files, JSON, processes and confined Nickel evaluation"
 repository = "https://github.com/f1b0-gh/nickeling"

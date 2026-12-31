@@ -57,6 +57,9 @@ pub struct BackendConfig {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct KubernetesTarget {
+    /// Retain the latest bounded admission field paths in the private unit workspace.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub private_diagnostics: bool,
     pub server: String,
     pub namespace: String,
     #[serde(default)]

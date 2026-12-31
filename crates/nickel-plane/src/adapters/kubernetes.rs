@@ -3,11 +3,22 @@ use crate::{backend::*, model::BackendKind, require, targets::KubernetesTarget, 
 use nickel_util::files;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::{collections::BTreeMap, os::unix::fs::MetadataExt, time::Duration};
+use std::{collections::BTreeMap, os::unix::fs::MetadataExt, path::Path, time::Duration};
 mod creation;
+mod private_diagnostics;
 mod quantity;
 pub trait Api {
     fn request(&mut self, method: &str, path: &str, body: Option<&Value>) -> Result<(u16, Value)>;
+    /// Per-unit requests can retain private diagnostics. Watch requests have no unit workspace.
+    fn request_for_unit(
+        &mut self,
+        _work: &Path,
+        method: &str,
+        path: &str,
+        body: Option<&Value>,
+    ) -> Result<(u16, Value)> {
+        self.request(method, path, body)
+    }
     fn validate_target(&self, _target: &KubernetesTarget) -> Result<()> {
         Ok(())
     }
@@ -151,12 +162,17 @@ fn cause_reason(value: &Value) -> Option<&str> {
     })
 }
 
-fn status_categories(bytes: &[u8]) -> Value {
+fn status_categories(bytes: &[u8], status: u16, work: Option<&Path>) -> Value {
     let Ok(body) = nickel_util::json::parse_with_limits(bytes, 64 * 1024, 256) else {
         return Value::Null;
     };
     if body["kind"] != "Status" {
         return Value::Null;
+    }
+    if let Some(work) = work {
+        // A storage failure must not change the result of the API operation
+        // or include its untrusted details in public status.
+        let _ = private_diagnostics::retain(work, status, &body);
     }
     let Some(reason) = status_reason(&body["reason"]) else {
         return Value::Null;
@@ -196,6 +212,27 @@ impl Api for Http {
         self.snapshot.legacy_fingerprint()
     }
     fn request(&mut self, method: &str, path: &str, body: Option<&Value>) -> Result<(u16, Value)> {
+        self.send(None, method, path, body)
+    }
+    fn request_for_unit(
+        &mut self,
+        work: &Path,
+        method: &str,
+        path: &str,
+        body: Option<&Value>,
+    ) -> Result<(u16, Value)> {
+        let work = self.snapshot.target.private_diagnostics.then_some(work);
+        self.send(work, method, path, body)
+    }
+}
+impl Http {
+    fn send(
+        &mut self,
+        work: Option<&Path>,
+        method: &str,
+        path: &str,
+        body: Option<&Value>,
+    ) -> Result<(u16, Value)> {
         self.snapshot.validate(&self.snapshot.target)?;
         require(
             path.starts_with('/') && !path.starts_with("//"),
@@ -258,7 +295,7 @@ impl Api for Http {
             .read_to_vec()
             .map_err(|_| Error::Backend("Kubernetes response limit/transport".into()))?;
         if !(200..300).contains(&status) {
-            return Ok((status, status_categories(&bytes)));
+            return Ok((status, status_categories(&bytes, status, work)));
         }
         let value = if bytes.is_empty() {
             Value::Null
@@ -674,18 +711,28 @@ fn ready(object: &Value) -> Result<Readiness> {
     })
 }
 impl<A: Api> Kubernetes<A> {
-    fn get(&mut self, path: &str) -> Result<Option<Value>> {
+    fn get(&mut self, context: &Context, path: &str) -> Result<Option<Value>> {
         self.api.validate_target(&self.target)?;
-        let (status, value) = self.api.request("GET", path, None)?;
+        let (status, value) = self
+            .api
+            .request_for_unit(&context.work, "GET", path, None)?;
         match status {
             200 => Ok(Some(value)),
             404 => Ok(None),
             _ => Err(status_failure("GET", status, &value)),
         }
     }
-    fn mutate(&mut self, method: &str, path: &str, body: &Value) -> Result<Value> {
+    fn mutate(
+        &mut self,
+        context: &Context,
+        method: &str,
+        path: &str,
+        body: &Value,
+    ) -> Result<Value> {
         self.api.validate_target(&self.target)?;
-        let (status, value) = self.api.request(method, path, Some(body))?;
+        let (status, value) = self
+            .api
+            .request_for_unit(&context.work, method, path, Some(body))?;
         match status {
             200..=299 => Ok(value),
             _ => Err(status_failure(method, status, &value)),
@@ -814,7 +861,7 @@ impl<A: Api> Backend for Kubernetes<A> {
             }
         }
         for path in keys {
-            if let Some(object) = self.get(&path)? {
+            if let Some(object) = self.get(context, &path)? {
                 self.owned(context, &path, &object, &previous)?;
                 let mut pending_apply = previous.get(&path).is_some_and(|e| e.pending_apply);
                 if let Some(change) = &context.interrupted {
@@ -929,7 +976,7 @@ impl<A: Api> Backend for Kubernetes<A> {
             let Some(entry) = present.get(path).filter(|entry| !entry.missing) else {
                 continue;
             };
-            let object = self.get(path)?.ok_or_else(|| {
+            let object = self.get(context, path)?.ok_or_else(|| {
                 Error::Conflict("Kubernetes ownership transfer snapshot is stale".into())
             })?;
             self.owned(context, path, &object, &present)?;
@@ -955,6 +1002,7 @@ impl<A: Api> Backend for Kubernetes<A> {
                     "Kubernetes ownership transfer plan exceeds 4 MiB",
                 )?;
                 let result = self.mutate(
+                    context,
                     "PATCH",
                     &format!("{}&dryRun=All", action.path),
                     &action.body,
@@ -996,7 +1044,7 @@ impl<A: Api> Backend for Kubernetes<A> {
                 )
             };
             let route = format!("{route}?fieldManager={}&dryRun=All", manager(context));
-            self.mutate(method, &route, &body)?;
+            self.mutate(context, method, &route, &body)?;
             actions.push(Action {
                 method: method.into(),
                 path: route.replace("&dryRun=All", ""),
@@ -1073,18 +1121,18 @@ impl<A: Api> Backend for Kubernetes<A> {
                     .split('?')
                     .next()
                     .ok_or_else(|| Error::Invalid("Invalid transfer action path".into()))?;
-                Some(self.get(path)?.ok_or_else(|| {
+                Some(self.get(context, path)?.ok_or_else(|| {
                     Error::Conflict("Kubernetes transfer object disappeared".into())
                 })?)
             } else {
                 None
             };
-            let result = self.mutate(&action.method, &action.path, &action.body)?;
+            let result = self.mutate(context, &action.method, &action.path, &action.body)?;
             if let Some(before) = before {
                 verify_transfer(&before, &result, &action.body)?;
             }
             if action.method == "DELETE" {
-                if self.get(&action.path)?.is_none() {
+                if self.get(context, &action.path)?.is_none() {
                     updated.remove(&action.path);
                 }
                 continue;

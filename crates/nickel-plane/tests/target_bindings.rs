@@ -179,6 +179,7 @@ impl Fixture {
             remote: Arc::default(),
             historical_creation: false,
             target: KubernetesTarget {
+                private_diagnostics: false,
                 server: "https://cluster.example".into(),
                 namespace: "test".into(),
                 ca_file: Some(ca),
