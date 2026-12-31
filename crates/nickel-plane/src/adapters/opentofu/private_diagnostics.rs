@@ -1,4 +1,5 @@
 use super::diagnostics::{artifact_id, Cause, Phase, Retention, RetentionReason};
+use crate::adapters::private;
 use nickel_util::{
     files,
     process::{Captured, Completion},
@@ -61,10 +62,6 @@ fn retain_with_sync(
         Ok(id) => Retention::Saved(id),
         Err(reason) => Retention::Unavailable(reason),
     }
-}
-fn private(metadata: &std::fs::Metadata, mode: u32) -> bool {
-    // SAFETY: geteuid takes no arguments and has no memory effects.
-    metadata.uid() == unsafe { libc::geteuid() } && metadata.mode() & 0o7777 == mode
 }
 fn save(
     work: &Path,

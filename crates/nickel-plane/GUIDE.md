@@ -12,9 +12,10 @@ actual pinned Nickel and OpenTofu, synthetic recovery backends, and a disposable
 Kubernetes HTTP fixture. No live cluster or Proxmox VM has been qualified. The
 Proxmox example is an offline schema/render/native-validation example.
 
-This guide describes the checkout. The [published 0.1.0 guide](https://github.com/f1b0-gh/nickeling/blob/05cae8306879dc2f9ca699525de5e2904b32fd42/crates/nickel-plane/GUIDE.md)
-covers the released binary. The separate apply timeout, binding protections,
-backend field restrictions and CA bundle handling below are checkout changes.
+This guide describes 0.1.1. The [published 0.1.0 guide](https://github.com/f1b0-gh/nickeling/blob/05cae8306879dc2f9ca699525de5e2904b32fd42/crates/nickel-plane/GUIDE.md)
+covers the earlier binary. The separate apply timeout, binding protections,
+backend restrictions and CA bundle handling are detailed in the
+[upgrade notes](../../docs/releases.md#upgrading-to-011).
 
 ## Build and local use
 
@@ -209,7 +210,9 @@ compaction/garbage collection and migration between state locations are deferred
 ## Backends
 
 An explicit Kubernetes CA file accepts a PEM bundle of up to 256 certificates
-within 1 MiB. During rotation, include the old and new roots, reconnect,
+within 1 MiB. Only ASCII whitespace may separate PEM certificate blocks.
+Remove comments, labels, keys and other text before using a distributed bundle.
+During rotation, include the old and new roots, reconnect,
 then remove the old root and reconnect again. Keep keys out of the bundle.
 A changed bundle invalidates previous execution approval. The previous CA
 proof file never supplies live trust.
@@ -217,7 +220,19 @@ proof file never supplies live trust.
 For failed requests, the controller reports the HTTP status and recognized
 Kubernetes Status reason and first cause categories when available. It
 withholds server messages, custom reason strings, field paths and object names.
-Check admission logs privately for more detail.
+Set `"privateDiagnostics": true` in the Kubernetes target's `config` to
+retain field paths from failed unit requests. It defaults to false. The latest
+qualifying response replaces `kubernetes-diagnostics.json` in the unit's private
+`work-*` directory. The file has mode 0600 and contains a format version, the
+HTTP status and up to eight `details.causes[].field` strings of at most 512 bytes
+each. Treat field names as sensitive. The file excludes messages and request
+bodies. Public conditions never include these paths.
+
+A watch has no unit workspace. Successful responses, missing field paths,
+invalid or oversized Status objects and storage failures leave the previous
+record in place. Check its modification time and private API audit logs before
+attributing it to a particular failure. Disabling collection preserves existing
+files. This setting does not change target identity or authorize execution.
 
 Kubernetes targets require explicit HTTPS server, namespace and optional CA/
 private bearer-token file. Connections capture trust and credentials together;
@@ -482,13 +497,24 @@ separate explicit integration and are unsupported here.
   containing Nix and the locked closures; the runtime must support unprivileged
   bubblewrap namespaces. These deployment templates have not been deployed here.
 
-  The Kubernetes example expects ConfigMap keys `main.ncl` and `targets.json`
-  and Secret keys `ca.pem` and `token`. Use `/credentials/ca.pem` and
-  `/credentials/token` in the target catalog. Individual read-only
+  The Kubernetes template runs both containers as UID and GID 1000.
+  Provide `/usr/bin/install` in the pinned image and pre-create `/source`,
+  `/credentials`, `/config/instance` and `/state` as real directories.
+  Supply ConfigMap keys `main.ncl` and `targets.json` and Secret keys `ca.pem`
+  and `token`. The kubelet can grant group read access to a Secret with
+  `fsGroup`, even when `defaultMode` requests 0400. Only the init container
+  mounts those files. It copies them to a memory-backed volume with mode 0600.
+  The controller mounts that volume read-only. Point the target catalog at
+  `/credentials/ca.pem` and `/credentials/token`. The loader rejects group access.
+
+  Recreate the pod for every configuration or credential change. Individual
   [subPath mounts](https://kubernetes.io/docs/concepts/storage/volumes/#using-subpath)
-  present regular files. Recreate the pod for every configuration or credential
-  change. Mount additional project modules individually alongside `main.ncl`.
-  Give the runtime user write access to the dedicated PVC mounted at `/state`.
+  present regular files. Mount extra project modules individually.
+  Provision the dedicated PVC for group 1000 with a group-writable setgid
+  root (mode 2770). Verify that the driver honors `OnRootMismatch` and
+  preserves owner-only access on the store before attaching existing state.
+  Private directories may inherit setgid (02700) from the volume. A driver that
+  recursively adds group permissions will cause the controller to refuse it.
   On a fresh volume the controller creates `/state/store` privately. For an
   existing store, preserve its original path and permissions. Pointing at an
   empty subdirectory would create a different controller identity.

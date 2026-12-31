@@ -31,7 +31,7 @@ pub(super) fn prepare<A: Api>(
             continue;
         }
         let object = k
-            .get(path)?
+            .get(context, path)?
             .ok_or_else(|| Error::Conflict("Bound initializer object disappeared".into()))?;
         k.owned(context, path, &object, &present)?;
         require(
@@ -49,6 +49,7 @@ pub(super) fn prepare<A: Api>(
         let patch = ownership_transfer(&object, &manager(context))?
             .ok_or_else(|| Error::Conflict("Bound object has no initializer ownership".into()))?;
         let result = k.mutate(
+            context,
             "PATCH",
             &format!("{path}?fieldManager={}&dryRun=All", manager(context)),
             &patch,
@@ -232,7 +233,7 @@ pub(super) fn execute<A: Api>(
             save(journal, &progress, &entries, None)?;
         }
         let object = k
-            .get(path)?
+            .get(context, path)?
             .ok_or_else(|| Error::Conflict("Known-UID initializer object disappeared".into()))?;
         require(
             bounded_id(&object, "/metadata/uid")? == patch.uid,
@@ -250,13 +251,18 @@ pub(super) fn execute<A: Api>(
             )?;
             authority(k, context, change, journal)?;
             let route = format!("{path}?fieldManager={}", manager(context));
-            let dry = k.mutate("PATCH", &format!("{route}&dryRun=All"), &patch.patch)?;
+            let dry = k.mutate(
+                context,
+                "PATCH",
+                &format!("{route}&dryRun=All"),
+                &patch.patch,
+            )?;
             require(
                 image(&dry)? == patch.after,
                 "Known-UID initializer dry-run changed",
             )?;
             authority(k, context, change, journal)?;
-            let result = k.mutate("PATCH", &route, &patch.patch)?;
+            let result = k.mutate(context, "PATCH", &route, &patch.patch)?;
             require(
                 bounded_id(&result, "/metadata/uid")? == patch.uid
                     && image(&result)? == patch.after,
@@ -286,7 +292,7 @@ pub(super) fn recover<A: Api>(
         if matches!(progress.steps.get(path), Some(Step::Complete { .. })) {
             continue;
         }
-        let object = k.get(path)?;
+        let object = k.get(context, path)?;
         let reason = if let Some(object) = object {
             if bounded_id(&object, "/metadata/uid")? != patch.uid {
                 Some(RecoveryReason::UnexpectedOwnership)

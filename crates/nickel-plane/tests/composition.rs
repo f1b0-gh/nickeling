@@ -159,16 +159,46 @@ fn deployment_projects_regular_files_and_uses_a_private_store_below_the_mount(
         config,
         resources: root().parent().ok_or("parent")?.join("nickel-k8s"),
     })?;
-    let controller = &checked.manifest["items"][0]["spec"]["template"]["spec"]["containers"][0];
+    let spec = &checked.manifest["items"][0]["spec"]["template"]["spec"];
+    let controller = &spec["containers"][0];
+    let init = &spec["initContainers"][0];
     let mounts = controller["volumeMounts"].as_array().ok_or("mounts")?;
-    for (path, key) in [
-        ("/config/instance/main.ncl", "main.ncl"),
-        ("/config/targets.json", "targets.json"),
-        ("/credentials/ca.pem", "ca.pem"),
-        ("/credentials/token", "token"),
+    let sources = init["volumeMounts"].as_array().ok_or("init mounts")?;
+    assert_eq!(spec["securityContext"]["runAsUser"], 1000);
+    assert_eq!(spec["securityContext"]["fsGroup"], 1000);
+    assert_eq!(
+        spec["securityContext"]["fsGroupChangePolicy"],
+        "OnRootMismatch"
+    );
+    assert_eq!(init["image"], controller["image"]);
+    assert_eq!(init["command"], json!(["/usr/bin/install"]));
+    assert_eq!(
+        init["args"],
+        json!([
+            "-m",
+            "0600",
+            "/source/ca.pem",
+            "/source/token",
+            "/credentials/"
+        ])
+    );
+    assert!(mounts.iter().all(|m| m["name"] != "source"));
+    assert!(mounts.iter().any(|m| m["name"] == "credentials"
+        && m["mountPath"] == "/credentials"
+        && m["readOnly"] == true));
+    assert!(spec["volumes"]
+        .as_array()
+        .ok_or("volumes")?
+        .iter()
+        .any(|v| v["name"] == "credentials" && v["emptyDir"]["medium"] == "Memory"));
+    for (files, path, key) in [
+        (mounts, "/config/instance/main.ncl", "main.ncl"),
+        (mounts, "/config/targets.json", "targets.json"),
+        (sources, "/source/ca.pem", "ca.pem"),
+        (sources, "/source/token", "token"),
     ] {
         assert!(
-            mounts
+            files
                 .iter()
                 .any(|m| m["mountPath"] == path && m["subPath"] == key && m["readOnly"] == true),
             "{path}"

@@ -221,6 +221,7 @@ fn registry(remote: Arc<Mutex<Remote>>) -> Registry {
         Box::new(Kubernetes {
             api: ModelApi(remote),
             target: KubernetesTarget {
+                private_diagnostics: false,
                 server: "https://cluster.example".into(),
                 namespace: "test".into(),
                 ca_file: None,

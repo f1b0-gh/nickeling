@@ -75,9 +75,9 @@ not deploy to an external cluster or establish Scaleway readiness.
 
 ## Release readiness
 
-All four crates are published on crates.io at 0.1.0. The kind
-suite provides the initial real Kubernetes API validation for that release;
-Scaleway deployment remains a separate validation milestone.
+The four crates move together at version 0.1.1. See the [release record](releases.md)
+for published versions. The kind suite exercises the real Kubernetes API.
+Scaleway deployment requires separate qualification.
 
 Before publishing, require the native and kind CI jobs to pass on the release
 revision and verify the actual Cargo archives from a clean checkout:
@@ -93,7 +93,7 @@ also checks that local sibling paths are not required to compile the release.
 CI runs archive verification after its source checks. A dry run does not upload.
 
 Publish `nickel-util` first, then `nickel-k8s` and `nickel-tf`, and finally
-`nickel-plane`; each dependent crate requires the preceding 0.1.0 packages to
+`nickel-plane`; each dependent crate requires the preceding 0.1.1 packages to
 be available in the registry. Record the source revision and archive hashes.
 Public publishing requires a verified crates.io account. Keep all credentials
 outside the repository and follow the [registry procedure](#cargo-registry-selection).
@@ -115,14 +115,14 @@ resources from a recorded source revision:
 
 The crates.io archives include these resources, examples and license notices.
 A CLI can be installed with, for example,
-`cargo install --registry crates-io nickel-k8s --version 0.1.0 --locked`. To obtain its matching
+`cargo install --registry crates-io nickel-k8s --version 0.1.1 --locked`. To obtain its matching
 resources without a repository checkout:
 
 ```sh
-curl --fail --location https://crates.io/api/v1/crates/nickel-k8s/0.1.0/download \
-  --output nickel-k8s-0.1.0.crate
-tar -xzf nickel-k8s-0.1.0.crate
-K8S_RESOURCES="$(cd nickel-k8s-0.1.0 && pwd -P)"
+curl --fail --location https://crates.io/api/v1/crates/nickel-k8s/0.1.1/download \
+  --output nickel-k8s-0.1.1.crate
+tar -xzf nickel-k8s-0.1.1.crate
+K8S_RESOURCES="$(cd nickel-k8s-0.1.1 && pwd -P)"
 # Pass --resources "$K8S_RESOURCES" to nickel-k8s.
 ```
 
@@ -143,11 +143,11 @@ stay outside source control. Preserve Cargo and Nix locks; follow the
 
 ## Rust consumers
 
-Select `nickel-util = "=0.1.0"` (or the other crate's name)
+Select `nickel-util = "=0.1.1"` (or the other crate's name)
 in a consumer's dependencies. The workspace uses versioned local paths between
 its four crates; Cargo replaces those paths with registry dependencies when
 packaging. To consume a source revision instead, select a full Git commit or
-a versioned, verifiable source archive. An exact `=0.1.0` requirement alone does not identify
+a versioned, verifiable source archive. An exact `=0.1.1` requirement alone does not identify
 an unpublished source revision; an implicit sibling checkout is not portable.
 
 The compilers and controller expose libraries. Set `default-features = false`
