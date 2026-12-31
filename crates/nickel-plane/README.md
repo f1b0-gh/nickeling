@@ -17,10 +17,10 @@ before restarting the controller.
 
 ## Install
 
-To install the 0.1.2 release from crates.io, run the following command.
+Install from the root of the [0.1.2 checkout](https://github.com/f1b0-gh/nickeling/tree/v0.1.2).
 
 ```sh
-cargo install --registry crates-io nickel-plane --version '=0.1.2' --locked
+cargo install --path crates/nickel-plane --locked
 ```
 
 The executable needs matching trusted Nickel/Nix resources; see
@@ -79,6 +79,6 @@ Tests cover fixtures, pinned native tools and a real Kubernetes API in kind.
 They do not qualify a production cluster, a Proxmox VM or distributed leader election. The composition model draws on
 Crossplane, but this controller does not implement its APIs, providers or packages.
 
-[Published source](https://github.com/f1b0-gh/nickeling/tree/v0.1.2/crates/nickel-plane) · [0.1.2 archive checksum](https://crates.io/api/v1/crates/nickel-plane/0.1.2)
+[Published source](https://github.com/f1b0-gh/nickeling/tree/v0.1.2/crates/nickel-plane)
 
 [Architecture](ARCHITECTURE.md)
