@@ -9,9 +9,9 @@ evaluate a project there without the profile.
 
 ## Enroll Linux amd64 nodes
 
-The current checkout adds a provisioning hook and a required scheduling label.
+Version 0.1.2 adds a provisioning hook and a required scheduling label.
 Enroll the pool **before** rolling out this template, including nodes prepared
-manually for 0.1.1. The released template has no label selector for the profile.
+manually for 0.1.1. The 0.1.1 template has no profile selector.
 Review [the profile](nickel-plane-amd64-v1.json) against the node's security
 policy. The installer targets the default kubelet root `/var/lib/kubelet`.
 Nodes need GNU coreutils, unprivileged user namespaces and a compatible
@@ -24,7 +24,7 @@ The Deployment selects Linux amd64 nodes with the protected label
 The suffix identifies the reviewed profile. Only trusted administrators should
 be able to set this label. Keep the controller's service account separate.
 
-Run [the enrollment hook](../../../scripts/enroll_seccomp.py) from a trusted
+Run [the enrollment hook](https://github.com/f1b0-gh/nickeling/blob/v0.1.2/scripts/enroll_seccomp.py) from a trusted
 provisioning host when an approved node registers or is replaced. Use a
 reviewed, read-only checkout, Python 3, OpenSSH and a compatible kubectl.
 Give the provisioner `get` and `patch` on only the approved Node names.

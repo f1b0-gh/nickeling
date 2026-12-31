@@ -6,19 +6,19 @@ The compiler turns a typed configuration into a Kubernetes JSON `List`, validate
 resources and locks its inputs. Kubernetes and k3s profiles share the same
 application modules. Compilation needs no cluster; deployment is a separate step.
 
-[Contracts and profiles](https://github.com/f1b0-gh/nickeling/blob/v0.1.1/crates/nickel-k8s/GUIDE.md) · [Examples](https://github.com/f1b0-gh/nickeling/blob/v0.1.1/crates/nickel-k8s/examples) ·
-[Development](https://github.com/f1b0-gh/nickeling/blob/v0.1.1/docs/development.md)
+[Contracts and profiles](https://github.com/f1b0-gh/nickeling/blob/v0.1.2/crates/nickel-k8s/GUIDE.md) · [Examples](https://github.com/f1b0-gh/nickeling/tree/v0.1.2/crates/nickel-k8s/examples) ·
+[Development](https://github.com/f1b0-gh/nickeling/blob/v0.1.2/docs/development.md)
 
 ## Install
 
-To install the 0.1.1 release from crates.io, run the following command.
+To install the 0.1.2 release from crates.io, run the following command.
 
 ```sh
-cargo install --registry crates-io nickel-k8s --version 0.1.1 --locked
+cargo install --registry crates-io nickel-k8s --version '=0.1.2' --locked
 ```
 
 The executable needs matching trusted Nickel/Nix resources; see
-[resource installation](https://github.com/f1b0-gh/nickeling/blob/v0.1.1/docs/development.md#cli-installation-and-resources).
+[resource installation](https://github.com/f1b0-gh/nickeling/blob/v0.1.2/docs/development.md#cli-installation-and-resources).
 The commands below use a source checkout.
 
 ## Render a manifest
@@ -45,12 +45,12 @@ Replacing an existing file requires an explicit option. `check`, `render` and
 `lock` do not run cluster management tools or project commands.
 
 The installed CLI also needs the matching Nickel/Nix resource directory.
-See [installation and resources](https://github.com/f1b0-gh/nickeling/blob/v0.1.1/README.md#installation-and-resources);
+See [installation and resources](https://github.com/f1b0-gh/nickeling/blob/v0.1.2/README.md#installation-and-resources);
 `cargo install` installs the executable only.
 
 ## Supported resources
 
-Version 0.1.1 supports ten resource types including `batch/v1` Jobs.
+Version 0.1.2 supports ten resource types including `batch/v1` Jobs.
 Use `profiles.v1_37.kubernetes` or `profiles.v1_37.k3s` for new configurations.
 The unversioned 1.34 profiles are deprecated and remain available for old locks.
 CRDs and unknown types are
@@ -59,11 +59,11 @@ Secrets by name, without embedding their values.
 
 The compiler does not provision nodes or guarantee that a cluster will admit
 or run the resources. For observation and application through a controller,
-see [nickel-plane](https://github.com/f1b0-gh/nickeling/blob/v0.1.1/crates/nickel-plane/README.md).
+see [nickel-plane](https://github.com/f1b0-gh/nickeling/blob/v0.1.2/crates/nickel-plane/README.md).
 
 Use `default-features = false` for the Rust API without Clap.
-The [guide](https://github.com/f1b0-gh/nickeling/blob/v0.1.1/crates/nickel-k8s/GUIDE.md) covers versions, limits and resource composition.
+The [guide](https://github.com/f1b0-gh/nickeling/blob/v0.1.2/crates/nickel-k8s/GUIDE.md) covers versions, limits and resource composition.
 
-[Published source](https://github.com/f1b0-gh/nickeling/tree/v0.1.1/crates/nickel-k8s) · [0.1.1 archive checksum](https://crates.io/api/v1/crates/nickel-k8s/0.1.1)
+[Published source](https://github.com/f1b0-gh/nickeling/tree/v0.1.2/crates/nickel-k8s) · [0.1.2 archive checksum](https://crates.io/api/v1/crates/nickel-k8s/0.1.2)
 
 [Architecture](ARCHITECTURE.md)

@@ -22,11 +22,11 @@ and `/proc/self/fd`.
 The package has no CLI feature and does not depend on Clap or any other
 Nickeling crate. It is a library, so `cargo install` does not apply.
 
-Add version 0.1.1 from crates.io:
+Add version 0.1.2 from crates.io:
 
 ```toml
 [dependencies]
-nickel-util = "=0.1.1"
+nickel-util = "=0.1.2"
 ```
 
 Alternatively, use the Git source pinned to a reviewed full commit:
@@ -49,7 +49,7 @@ cargo test -p nickel-util --locked
 ```
 
 Evaluation requires the native tools listed in the
-[development guide](https://github.com/f1b0-gh/nickeling/blob/v0.1.1/docs/development.md). Using the JSON or file
+[development guide](https://github.com/f1b0-gh/nickeling/blob/v0.1.2/docs/development.md). Using the JSON or file
 primitives does not require running Nickel.
 
 ## Guarantees and limits
@@ -60,8 +60,8 @@ modules. It exposes no network, host secrets or daemon sockets. An incompatible
 host must cause a refusal. Each consumer remains responsible for its application
 policy and execution permissions.
 
-[Workspace overview](https://github.com/f1b0-gh/nickeling/blob/v0.1.1/README.md) · [Source](https://github.com/f1b0-gh/nickeling/blob/v0.1.1/crates/nickel-util/src/lib.rs)
+[Workspace overview](https://github.com/f1b0-gh/nickeling/blob/v0.1.2/README.md) · [Source](https://github.com/f1b0-gh/nickeling/blob/v0.1.2/crates/nickel-util/src/lib.rs)
 
-[Published source](https://github.com/f1b0-gh/nickeling/tree/v0.1.1/crates/nickel-util) · [0.1.1 archive checksum](https://crates.io/api/v1/crates/nickel-util/0.1.1)
+[Published source](https://github.com/f1b0-gh/nickeling/tree/v0.1.2/crates/nickel-util) · [0.1.2 archive checksum](https://crates.io/api/v1/crates/nickel-util/0.1.2)
 
 [Architecture](ARCHITECTURE.md)

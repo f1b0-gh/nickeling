@@ -13,9 +13,10 @@ and a real Kubernetes API on kind. The kind CI Deployment test exercises
 clusters, cloud recovery or Proxmox VMs. The Proxmox example supports
 offline validation and rendering.
 
-This guide describes the development checkout. The
-[0.1.1 release](https://github.com/f1b0-gh/nickeling/blob/v0.1.1/crates/nickel-plane/GUIDE.md)
-includes the Kubernetes and OpenTofu adapters only. The
+This guide describes 0.1.2. Read the [upgrade notes](../../docs/releases.md#upgrading-to-012)
+before deploying the new Kubernetes template. See the
+[0.1.1 guide](https://github.com/f1b0-gh/nickeling/blob/v0.1.1/crates/nickel-plane/GUIDE.md)
+for the previous deployment procedure. The
 [published 0.1.0 guide](https://github.com/f1b0-gh/nickeling/blob/05cae8306879dc2f9ca699525de5e2904b32fd42/crates/nickel-plane/GUIDE.md)
 covers the earlier binary. The separate apply timeout, binding protections,
 backend restrictions and CA bundle handling are detailed in the
@@ -196,7 +197,7 @@ bypass those checks, authorize adoption, or substitute a new plan for an explici
 approved operation.
 
 In 0.1.1, a successful planning retry can still report the earlier failure.
-In this checkout, `plan --retry-failed` clears the stale error when the new
+In 0.1.2, `plan --retry-failed` clears the stale error when the new
 plan is ready. A failed workload rollout still reports Failed. Review the
 new plan before approving it.
 

@@ -17,7 +17,7 @@ let
   };
   plane = pkgs.rustPlatform.buildRustPackage {
     pname = "nickel-plane";
-    version = "0.1.1";
+    version = "0.1.2";
     src = sources;
     cargoBuildFlags = [ "--package" "nickel-plane" ];
     cargoLock.lockFile = ../../../../Cargo.lock;
