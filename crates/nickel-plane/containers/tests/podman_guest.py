@@ -199,7 +199,7 @@ def main():
     start_container()
     assert inside(["systemctl", "is-system-running"]).stdout.strip() == "running"
     inside(["systemctl", "start", "nickel-nix-init.service"])
-    assert inside(["test", "-r", "/run/nickel-proc-private/proc/self/status"], user=True, good=False).returncode != 0
+    inside(["test", "!", "-e", "/run/nickel-proc-private"])
     inspect = json.loads(podman("inspect", "nickel-plane").stdout)[0]
     assert not inspect["HostConfig"]["Privileged"]
     assert inspect["HostConfig"]["ReadonlyRootfs"]

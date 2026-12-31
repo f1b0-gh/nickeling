@@ -116,6 +116,7 @@ def confined_limits(source, baseline, *, command_builder=inside_command, contain
         for namespace in ["net", "mnt", "pid", "user"]:
             assert (evaluation / "ns" / namespace).readlink() != (outer / "ns" / namespace).readlink(), namespace
         mounts = (evaluation / "mountinfo").read_text().splitlines()
+        assert all(line.split()[4] != "/proc" for line in mounts), "procfs exposed to Nickel"
         for destination in ["/config", "/libraries"]:
             mounted = [line.split() for line in mounts if line.split()[4] == destination]
             assert len(mounted) == 1 and "ro" in mounted[0][5].split(","), mounted
@@ -173,7 +174,7 @@ def main():
     }}
     targets = config / "targets.json"
     targets.write_text(json.dumps(catalog))
-    assert inside(["test", "-r", "/run/nickel-proc-private/proc/self/status"], user=True, good=False).returncode != 0
+    inside(["test", "!", "-e", "/run/nickel-proc-private"])
     checked = plane("check")
     assert checked["revision"] == plane("render")["revision"]
     receipt = plane("lock")

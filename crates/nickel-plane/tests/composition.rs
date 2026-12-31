@@ -165,6 +165,45 @@ fn deployment_projects_regular_files_and_uses_a_private_store_below_the_mount(
     let mounts = controller["volumeMounts"].as_array().ok_or("mounts")?;
     let sources = init["volumeMounts"].as_array().ok_or("init mounts")?;
     assert_eq!(spec["securityContext"]["runAsUser"], 1000);
+    assert_eq!(spec["securityContext"]["runAsNonRoot"], true);
+    assert_eq!(
+        spec["securityContext"]["seccompProfile"]["type"],
+        "RuntimeDefault"
+    );
+    assert!(init["securityContext"].get("seccompProfile").is_none());
+    for container in [controller, init] {
+        let security = &container["securityContext"];
+        assert_eq!(security["allowPrivilegeEscalation"], false);
+        assert_eq!(security["capabilities"], json!({"drop":["ALL"]}));
+        assert!(security.get("procMount").is_none());
+        assert!(security.get("privileged").is_none());
+    }
+    let profile = "nickel-plane-amd64-v1.json";
+    assert_eq!(
+        controller["securityContext"]["seccompProfile"],
+        json!({"type":"Localhost","localhostProfile":format!("nickeling/{profile}")})
+    );
+    let filter: serde_json::Value =
+        serde_json::from_slice(&fs::read(root().join("deploy").join(profile))?)?;
+    assert_eq!(filter["defaultAction"], "SCMP_ACT_ERRNO");
+    assert_eq!(filter["architectures"], json!(["SCMP_ARCH_X86_64"]));
+    for rule in filter["syscalls"].as_array().ok_or("syscalls")? {
+        if rule["action"] != "SCMP_ACT_ALLOW" {
+            continue;
+        }
+        for call in rule["names"].as_array().ok_or("syscall names")? {
+            match call.as_str().ok_or("syscall name")? {
+                "clone" | "unshare" | "mount" | "umount2" => {
+                    assert!(!rule["args"]
+                        .as_array()
+                        .ok_or("missing argument filter")?
+                        .is_empty());
+                }
+                "clone3" | "setns" | "ptrace" => return Err("unsafe syscall allowed".into()),
+                _ => {}
+            }
+        }
+    }
     assert_eq!(spec["securityContext"]["fsGroup"], 1000);
     assert_eq!(
         spec["securityContext"]["fsGroupChangePolicy"],

@@ -37,15 +37,20 @@ approving a fresh plan. Never clear a state lock without verifying its owner.
 - Kubernetes CA bundles allow only PEM certificates separated by whitespace.
   Comments are rejected. Use `privateDiagnostics` for bounded, private
   admission field paths. The [deployment template](../crates/nickel-plane/deploy/kubernetes.ncl)
-  now uses a non-root initializer. Review image, PVC and credential rotation
+  now uses a non-root initializer. Install the [controller seccomp profile](../crates/nickel-plane/deploy/SECCOMP.md)
+  on eligible Linux amd64 nodes before rollout. Test the actual image with
+  `nickel-plane check` in a pod. Nickel evaluation no longer mounts procfs.
+  Review image, PVC and credential rotation
   requirements in the [controller guide](../crates/nickel-plane/GUIDE.md#examples-and-qualification).
 - The unversioned Kubernetes and k3s profiles still select 1.34 and are
   deprecated. Choose `profiles.v1_37.kubernetes` or `profiles.v1_37.k3s`
   explicitly. Use [matching resources](../crates/nickel-k8s/GUIDE.md#supported-versions-and-resources)
   to reproduce existing locks. Review renders before changing a lock.
-- Rust callers constructing `KubernetesTarget` directly must add
-  `private_diagnostics: false` to keep the default behavior. Existing JSON
-  targets can omit the field.
+- Rust callers using struct literals must add `apply_timeout_seconds: 3600`
+  to `OpenTofuTarget` and `private_diagnostics: false` to `KubernetesTarget`
+  to select the new defaults. Existing JSON targets can omit both fields.
+  An explicit `timeoutSeconds` no longer limits applies. Set
+  `applyTimeoutSeconds` separately if you need a different deadline.
 - The controller remains experimental. Local tests do not qualify production
   images, cluster storage drivers, k3s deployments or cloud provider recovery.
 

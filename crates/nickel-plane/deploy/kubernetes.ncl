@@ -1,4 +1,6 @@
-# Render with nickel-k8s. Supply a pinned image with /usr/bin/install.
+# Install nickel-plane-amd64-v1.json under the kubelet seccomp root's
+# nickeling/ directory on each eligible node before deploying. See GUIDE.md.
+# Supply a pinned image with /usr/bin/install.
 let profiles = import "/libraries/nickel-k8s/profiles.ncl" in
 let controller_image = "registry.example.com/nickel-plane@sha256:0000000000000000000000000000000000000000000000000000000000000000" in
 let restricted = {allowPrivilegeEscalation=false,capabilities.drop=["ALL"]} in
@@ -8,6 +10,7 @@ let restricted = {allowPrivilegeEscalation=false,capabilities.drop=["ALL"]} in
   apiVersion="apps/v1",kind="Deployment",metadata={name="nickel-plane",namespace="control"},
   spec={replicas=1,strategy.type="Recreate",selector.matchLabels.app="nickel-plane",template={
    metadata.labels.app="nickel-plane",spec={
+    nodeSelector={"kubernetes.io/os"="linux","kubernetes.io/arch"="amd64"},
     serviceAccountName="nickel-plane",automountServiceAccountToken=false,
     securityContext={runAsNonRoot=true,runAsUser=1000,runAsGroup=1000,fsGroup=1000,
                      fsGroupChangePolicy="OnRootMismatch",seccompProfile.type="RuntimeDefault"},
@@ -21,7 +24,10 @@ let restricted = {allowPrivilegeEscalation=false,capabilities.drop=["ALL"]} in
       {name="credentials",mountPath="/credentials"},
      ],
     }],
-    containers=[{name="controller",image=controller_image,securityContext=restricted,
+    containers=[{name="controller",image=controller_image,
+     securityContext=restricted & {
+      seccompProfile={type="Localhost",localhostProfile="nickeling/nickel-plane-amd64-v1.json"},
+     },
      args=["serve","--config","/config/instance/main.ncl","--resources","/opt/nickel-plane","--targets","/config/targets.json","--k8s-resources","/opt/nickel-k8s","--store","/state/store"],
      volumeMounts=[
       {name="state",mountPath="/state"},

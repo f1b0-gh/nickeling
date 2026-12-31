@@ -406,8 +406,8 @@ fn evaluate_with_libraries(
         "/tmp",
         "--tmpfs",
         "/tmp",
-        "--proc",
-        "/proc",
+        // Nickel needs no procfs. Keep the PID namespace and leave the
+        // kernel's proc entries outside the project filesystem.
         "--dev",
         "/dev",
     ]);

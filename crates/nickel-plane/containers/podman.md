@@ -119,7 +119,7 @@ which is not installed automatically.
 ## Confinement and networking
 
 The container starts as root **inside its user namespace**. `SYS_ADMIN` in that
-namespace supports systemd and initialization of Nix OverlayFS and private procfs.
+namespace supports systemd and initialization of Nix OverlayFS.
 The `nickel-plane` service then drops to `1000:1000` with an empty capability set.
 It retains `NoNewPrivileges`, file protections and inner Bubblewrap confinement.
 

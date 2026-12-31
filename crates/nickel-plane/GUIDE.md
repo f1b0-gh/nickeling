@@ -495,7 +495,11 @@ separate explicit integration and are unsupported here.
   Provision the service account/RBAC, secret/config volumes and private persistent
   store separately. Use one replica with Recreate strategy. Supply a pinned image
   containing Nix and the locked closures; the runtime must support unprivileged
-  bubblewrap namespaces. These deployment templates have not been deployed here.
+  Bubblewrap namespaces. The Kubernetes controller requires a
+  [node-local seccomp profile and a running pod check](deploy/SECCOMP.md).
+  The initializer keeps the runtime default. Neither container needs
+  privileged mode or added capabilities. The service templates remain
+  experimental.
 
   The Kubernetes template runs both containers as UID and GID 1000.
   Provide `/usr/bin/install` in the pinned image and pre-create `/source`,
