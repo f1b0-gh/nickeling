@@ -68,6 +68,7 @@ fn rotated_ca_replaces_actual_tls_trust_only_after_reconnection() -> Result<()> 
     std::fs::write(&ca, include_bytes!("fixtures/tls/old-ca.pem"))?;
     std::fs::write(&proof, include_bytes!("fixtures/tls/new-ca.pem"))?;
     let mut target = KubernetesTarget {
+        private_diagnostics: false,
         server: address,
         namespace: "test".into(),
         ca_file: Some(ca.clone()),
@@ -121,6 +122,7 @@ fn connection_material_keeps_private_file_symlink_and_size_refusals() -> Result<
     std::fs::write(&token, "synthetic-test-token")?;
     std::fs::set_permissions(&token, std::fs::Permissions::from_mode(0o600))?;
     let target = KubernetesTarget {
+        private_diagnostics: false,
         server: "https://cluster.example".into(),
         namespace: "test".into(),
         ca_file: Some(ca.clone()),
@@ -243,6 +245,7 @@ fn token_rotation_refuses_cached_requests_and_reconnects_with_new_authorization(
     std::fs::write(&token, "synthetic-token-A")?;
     std::fs::set_permissions(&token, std::fs::Permissions::from_mode(0o600))?;
     let target = KubernetesTarget {
+        private_diagnostics: false,
         server: format!("http://{address}"),
         namespace: "test".into(),
         ca_file: None,
@@ -285,6 +288,7 @@ fn ca_bundle_refuses_malformed_trailing_entries_and_unrelated_material() -> Resu
     let temp = tempfile::tempdir()?;
     let ca = temp.path().join("bundle.pem");
     let target = KubernetesTarget {
+        private_diagnostics: false,
         server: "https://cluster.example".into(),
         namespace: "test".into(),
         ca_file: Some(ca.clone()),
@@ -313,6 +317,7 @@ fn admission_failure_exposes_only_fixed_status_categories() -> Result<()> {
     let ca = temp.path().join("ca.pem");
     std::fs::write(&ca, include_bytes!("fixtures/tls/new-ca.pem"))?;
     let mut client = Kubernetes::connect(KubernetesTarget {
+        private_diagnostics: false,
         server: address,
         namespace: "test".into(),
         ca_file: Some(ca),
@@ -337,5 +342,85 @@ fn admission_failure_exposes_only_fixed_status_categories() -> Result<()> {
             (422, expected)
         );
     }
+    Ok(())
+}
+
+#[test]
+fn private_fields_are_bounded_and_never_part_of_public_status() -> Result<()> {
+    use std::{
+        fs,
+        os::unix::fs::{symlink, PermissionsExt},
+    };
+    let temp = tempfile::tempdir()?;
+    let (_server, address) = server(temp.path())?;
+    let ca = temp.path().join("ca.pem");
+    fs::write(&ca, include_bytes!("fixtures/tls/new-ca.pem"))?;
+    let mut target: KubernetesTarget = serde_json::from_value(json!({
+        "server":address, "namespace":"test","caFile":ca
+    }))?;
+    let work = temp.path().join("work");
+    fs::create_dir(&work)?;
+    fs::set_permissions(&work, fs::Permissions::from_mode(0o700))?;
+    let path = work.join("kubernetes-diagnostics.json");
+    let mut causes = vec![
+        json!({"reason":"FieldValueRequired","field":"spec.containers[0].name","message":"secret"}),
+        json!({"field":"x".repeat(513)}),
+        json!({"field":"line\nbreak"}),
+    ];
+    causes.extend((0..10).map(|i| json!({"field":format!("spec.volumes[{i}]")})));
+    let response = json!({"kind":"Status","reason":"Invalid","message":"secret",
+        "details":{"name":"private-name","causes":causes}})
+    .to_string();
+    fs::write(temp.path().join("failure"),format!("HTTP/1.0 422 Invalid\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{response}",response.len()))?;
+    let request = |k: &mut Kubernetes<nickel_plane::adapters::kubernetes::Http>| -> Result<()> {
+        assert_eq!(
+            k.api.request_for_unit(&work, "GET", "/failure", None)?,
+            (
+                422,
+                json!({"reason":"Invalid","cause":"FieldValueRequired"})
+            )
+        );
+        Ok(())
+    };
+    let mut disabled = Kubernetes::connect(target.clone())?;
+    request(&mut disabled)?;
+    assert!(!path.try_exists()?);
+    target.private_diagnostics = true;
+    let mut enabled = Kubernetes::connect(target)?;
+    assert_eq!(
+        enabled.execution_fingerprint()?,
+        disabled.execution_fingerprint()?
+    );
+    request(&mut enabled)?;
+    let record = fs::read_to_string(&path)?;
+    assert!(!record.contains("secret") && !record.contains("private-name"));
+    let record: serde_json::Value = serde_json::from_str(&record)?;
+    assert_eq!(record["httpStatus"], 422);
+    assert_eq!(record["fields"].as_array().unwrap().len(), 8);
+    assert_eq!(record["fields"][0], "spec.containers[0].name");
+    assert_eq!(record["fields"][1], "spec.volumes[0]");
+    assert_eq!(fs::metadata(&path)?.permissions().mode() & 0o777, 0o600);
+    fs::remove_file(&path)?;
+    // The kubelet sets setgid on fsGroup volumes. Child directories inherit it.
+    fs::set_permissions(&work, fs::Permissions::from_mode(0o2700))?;
+    request(&mut enabled)?;
+    assert!(path.is_file());
+    request(&mut enabled)?;
+    assert_eq!(fs::read_dir(&work)?.count(), 1);
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o640))?;
+    fs::write(&path, "preserve")?;
+    request(&mut enabled)?;
+    assert_eq!(fs::read_to_string(&path)?, "preserve");
+    fs::remove_file(&path)?;
+    let foreign = temp.path().join("foreign");
+    fs::write(&foreign, "preserve")?;
+    symlink(&foreign, &path)?;
+    request(&mut enabled)?;
+    assert_eq!(fs::read_to_string(&foreign)?, "preserve");
+    assert!(path.is_symlink());
+    fs::remove_file(&path)?;
+    fs::set_permissions(&work, fs::Permissions::from_mode(0o755))?;
+    request(&mut enabled)?;
+    assert!(!path.try_exists()?);
     Ok(())
 }

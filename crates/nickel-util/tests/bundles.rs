@@ -155,6 +155,8 @@ fn confined_imports_cannot_read_host_files_nonmodules_or_network() -> TestResult
         "import \"../../secret.ncl\"".into(),
         "import \"/etc/passwd\"".into(),
         "import \"/proc/self/environ\"".into(),
+        // Unlike environ, pid_max parses as a valid Nickel number if procfs is exposed.
+        "import \"/proc/sys/kernel/pid_max\"".into(),
         "import \"fixture/private.json\"".into(),
         "import \"http://127.0.0.1:1/private.ncl\"".into(),
     ] {

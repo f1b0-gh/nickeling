@@ -325,7 +325,8 @@ pub(super) fn prepare<A: Api>(
             .ok_or_else(|| Error::Invalid("Invalid creation path".into()))?
             .0;
         k.api.validate_target(&k.target)?;
-        let (status, result) = k.api.request(
+        let (status, result) = k.api.request_for_unit(
+            &context.work,
             "POST",
             &format!("{collection}?fieldManager={}&dryRun=All", manager(context)),
             Some(&body),
@@ -450,7 +451,7 @@ pub(super) fn execute<A: Api>(
             match step {
                 Step::NotStarted => {
                     require(
-                        k.get(path)?.is_none(),
+                        k.get(context, path)?.is_none(),
                         "Refusing to create an existing object",
                     )?;
                     authority(k, context, change, journal)?;
@@ -461,7 +462,8 @@ pub(super) fn execute<A: Api>(
                         .rsplit_once('/')
                         .ok_or_else(|| Error::Invalid("Invalid creation path".into()))?
                         .0;
-                    let result = k.api.request(
+                    let result = k.api.request_for_unit(
+                        &context.work,
                         "POST",
                         &format!("{collection}?fieldManager={}", manager(context)),
                         Some(&descriptor.body),
@@ -515,7 +517,7 @@ pub(super) fn execute<A: Api>(
                 }
                 Step::Created { uid, .. } => {
                     let object = k
-                        .get(path)?
+                        .get(context, path)?
                         .ok_or_else(|| Error::Conflict("Created object disappeared".into()))?;
                     let (actual, rv) = identity(context, change, descriptor, &object)?;
                     require(actual == uid, "Created object UID changed")?;
@@ -529,7 +531,8 @@ pub(super) fn execute<A: Api>(
                         })?;
                     authority(k, context, change, journal)?;
                     let route = format!("{path}?fieldManager={}", manager(context));
-                    let result = k.mutate("PATCH", &format!("{route}&dryRun=All"), &patch)?;
+                    let result =
+                        k.mutate(context, "PATCH", &format!("{route}&dryRun=All"), &patch)?;
                     verify_transfer(&object, &result, &patch)?;
                     progress.steps.insert(
                         path.clone(),
@@ -551,7 +554,7 @@ pub(super) fn execute<A: Api>(
                     after,
                 } => {
                     let object = k
-                        .get(path)?
+                        .get(context, path)?
                         .ok_or_else(|| Error::Conflict("Initializer object disappeared".into()))?;
                     require(
                         bounded_id(&object, "/metadata/uid")? == uid,
@@ -569,13 +572,14 @@ pub(super) fn execute<A: Api>(
                         )?;
                         authority(k, context, change, journal)?;
                         let route = format!("{path}?fieldManager={}", manager(context));
-                        let dry = k.mutate("PATCH", &format!("{route}&dryRun=All"), &patch)?;
+                        let dry =
+                            k.mutate(context, "PATCH", &format!("{route}&dryRun=All"), &patch)?;
                         require(
                             image(&dry)? == after,
                             "Concrete initializer dry-run changed",
                         )?;
                         authority(k, context, change, journal)?;
-                        let result = k.mutate("PATCH", &route, &patch)?;
+                        let result = k.mutate(context, "PATCH", &route, &patch)?;
                         require(
                             bounded_id(&result, "/metadata/uid")? == uid
                                 && image(&result)? == after,
@@ -642,14 +646,14 @@ pub(super) fn recover<A: Api>(
         }
         let reason = match step {
             Step::NotStarted => {
-                if k.get(path)?.is_some() {
+                if k.get(context, path)?.is_some() {
                     Some(RecoveryReason::UnexpectedOwnership)
                 } else {
                     None
                 }
             }
             Step::PostIssued | Step::Candidate { .. } => {
-                if let Some(object) = k.get(path)? {
+                if let Some(object) = k.get(context, path)? {
                     let candidate = identity(context, change, descriptor, &object);
                     let fields = own_fields(&object, &manager(context));
                     if let (Ok((uid, rv)), Ok(fields)) = (candidate, fields) {
@@ -681,7 +685,7 @@ pub(super) fn recover<A: Api>(
                     Some(RecoveryReason::UncertainCreate)
                 }
             }
-            Step::Created { uid, .. } => match k.get(path)? {
+            Step::Created { uid, .. } => match k.get(context, path)? {
                 Some(object)
                     if identity(context, change, descriptor, &object)
                         .is_ok_and(|(actual, _)| actual == uid)
@@ -699,7 +703,7 @@ pub(super) fn recover<A: Api>(
                 after,
                 ..
             } => {
-                if let Some(object) = k.get(path)? {
+                if let Some(object) = k.get(context, path)? {
                     let actual = bounded_id(&object, "/metadata/uid")?;
                     if actual != uid {
                         Some(RecoveryReason::UnexpectedOwnership)

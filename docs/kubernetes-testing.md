@@ -42,7 +42,9 @@ The Deployment test compiles the controller template under the 1.37 profile,
 changes only its namespace to the fixture namespace and requests a strict
 server-side dry run. It checks the admitted mounts and confirms the Deployment
 was never persisted. This does not start a Pod or verify the runtime image,
-mount permissions or credential rotation.
+mount permissions or credential rotation. Use the separate
+[one-shot controller check](../crates/nickel-plane/deploy/SECCOMP.md)
+to test the image and node policy before starting a service.
 
 Compound-protocol fixtures use the actual Store/controller with real HTTP. They
 cover full creation plus metadata-only initialization, subsequent SSA changes and

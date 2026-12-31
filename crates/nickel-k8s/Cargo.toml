@@ -2,14 +2,14 @@
 publish = ["gitea", "crates-io"]
 license = "Apache-2.0"
 name = "nickel-k8s"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Compile Nickel configurations into validated Kubernetes and k3s manifests"
 repository = "https://github.com/f1b0-gh/nickeling"
 readme = "README.md"
 
 [dependencies]
-nickel-util = { path = "../nickel-util", version = "=0.1.0" }
+nickel-util = { path = "../nickel-util", version = "=0.1.1" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"

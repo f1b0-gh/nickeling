@@ -98,6 +98,7 @@ impl Api for FakeApi {
 }
 fn target() -> KubernetesTarget {
     KubernetesTarget {
+        private_diagnostics: false,
         server: "https://cluster.example".into(),
         namespace: "test".into(),
         ca_file: None,

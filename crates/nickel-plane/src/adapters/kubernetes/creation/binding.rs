@@ -170,7 +170,7 @@ pub(super) fn execute<A: Api>(
             "Binding candidate changed",
         )?;
         let object = k
-            .get(path)?
+            .get(context, path)?
             .ok_or_else(|| Error::Conflict("Binding candidate disappeared".into()))?;
         let (uid, rv) = identity(context, &source.prepared, descriptor, &object)?;
         require(

@@ -159,16 +159,85 @@ fn deployment_projects_regular_files_and_uses_a_private_store_below_the_mount(
         config,
         resources: root().parent().ok_or("parent")?.join("nickel-k8s"),
     })?;
-    let controller = &checked.manifest["items"][0]["spec"]["template"]["spec"]["containers"][0];
+    let spec = &checked.manifest["items"][0]["spec"]["template"]["spec"];
+    let controller = &spec["containers"][0];
+    let init = &spec["initContainers"][0];
     let mounts = controller["volumeMounts"].as_array().ok_or("mounts")?;
-    for (path, key) in [
-        ("/config/instance/main.ncl", "main.ncl"),
-        ("/config/targets.json", "targets.json"),
-        ("/credentials/ca.pem", "ca.pem"),
-        ("/credentials/token", "token"),
+    let sources = init["volumeMounts"].as_array().ok_or("init mounts")?;
+    assert_eq!(spec["securityContext"]["runAsUser"], 1000);
+    assert_eq!(spec["securityContext"]["runAsNonRoot"], true);
+    assert_eq!(
+        spec["securityContext"]["seccompProfile"]["type"],
+        "RuntimeDefault"
+    );
+    assert!(init["securityContext"].get("seccompProfile").is_none());
+    for container in [controller, init] {
+        let security = &container["securityContext"];
+        assert_eq!(security["allowPrivilegeEscalation"], false);
+        assert_eq!(security["capabilities"], json!({"drop":["ALL"]}));
+        assert!(security.get("procMount").is_none());
+        assert!(security.get("privileged").is_none());
+    }
+    let profile = "nickel-plane-amd64-v1.json";
+    assert_eq!(
+        controller["securityContext"]["seccompProfile"],
+        json!({"type":"Localhost","localhostProfile":format!("nickeling/{profile}")})
+    );
+    let filter: serde_json::Value =
+        serde_json::from_slice(&fs::read(root().join("deploy").join(profile))?)?;
+    assert_eq!(filter["defaultAction"], "SCMP_ACT_ERRNO");
+    assert_eq!(filter["architectures"], json!(["SCMP_ARCH_X86_64"]));
+    for rule in filter["syscalls"].as_array().ok_or("syscalls")? {
+        if rule["action"] != "SCMP_ACT_ALLOW" {
+            continue;
+        }
+        for call in rule["names"].as_array().ok_or("syscall names")? {
+            match call.as_str().ok_or("syscall name")? {
+                "clone" | "unshare" | "mount" | "umount2" => {
+                    assert!(!rule["args"]
+                        .as_array()
+                        .ok_or("missing argument filter")?
+                        .is_empty());
+                }
+                "clone3" | "setns" | "ptrace" => return Err("unsafe syscall allowed".into()),
+                _ => {}
+            }
+        }
+    }
+    assert_eq!(spec["securityContext"]["fsGroup"], 1000);
+    assert_eq!(
+        spec["securityContext"]["fsGroupChangePolicy"],
+        "OnRootMismatch"
+    );
+    assert_eq!(init["image"], controller["image"]);
+    assert_eq!(init["command"], json!(["/usr/bin/install"]));
+    assert_eq!(
+        init["args"],
+        json!([
+            "-m",
+            "0600",
+            "/source/ca.pem",
+            "/source/token",
+            "/credentials/"
+        ])
+    );
+    assert!(mounts.iter().all(|m| m["name"] != "source"));
+    assert!(mounts.iter().any(|m| m["name"] == "credentials"
+        && m["mountPath"] == "/credentials"
+        && m["readOnly"] == true));
+    assert!(spec["volumes"]
+        .as_array()
+        .ok_or("volumes")?
+        .iter()
+        .any(|v| v["name"] == "credentials" && v["emptyDir"]["medium"] == "Memory"));
+    for (files, path, key) in [
+        (mounts, "/config/instance/main.ncl", "main.ncl"),
+        (mounts, "/config/targets.json", "targets.json"),
+        (sources, "/source/ca.pem", "ca.pem"),
+        (sources, "/source/token", "token"),
     ] {
         assert!(
-            mounts
+            files
                 .iter()
                 .any(|m| m["mountPath"] == path && m["subPath"] == key && m["readOnly"] == true),
             "{path}"
