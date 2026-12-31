@@ -5,7 +5,9 @@ pub mod schema;
 
 use nickel_util::{
     error::{Error, Result},
-    evaluation::{evaluate_bundled, BundleEvaluationRequest, LibraryBundle, LibraryContract},
+    evaluation::{
+        evaluate_bundled_with_json_inputs, BundleEvaluationRequest, LibraryBundle, LibraryContract,
+    },
     files, json,
     sources::{self, Snapshot, Sources},
 };
@@ -47,6 +49,11 @@ pub struct Checked {
 /// Type-check and render offline. This does not initialize providers or execute
 /// OpenTofu; expression semantics, provider behavior and state belong to OpenTofu.
 pub fn check(request: &Request) -> Result<Checked> {
+    check_with_json_inputs(request, &[])
+}
+
+/// Type-check with explicit JSON paths relative to the entry file's directory.
+pub fn check_with_json_inputs(request: &Request, inputs: &[PathBuf]) -> Result<Checked> {
     let config = files::absolute(&request.config)?;
     let resources = files::absolute(&request.resources)?;
     let verified = bundle::load(&files::absolute(&request.bundle)?)?;
@@ -79,15 +86,18 @@ pub fn check(request: &Request) -> Result<Checked> {
             root: provider_staging.path(),
         },
     ];
-    let evaluated = evaluate_bundled(&BundleEvaluationRequest {
-        entry: &config,
-        nix: staging.path(),
-        libraries: &libraries,
-        contract: Some(LibraryContract {
-            library: "providers",
-            entry: Path::new("schema.ncl"),
-        }),
-    })?;
+    let evaluated = evaluate_bundled_with_json_inputs(
+        &BundleEvaluationRequest {
+            entry: &config,
+            nix: staging.path(),
+            libraries: &libraries,
+            contract: Some(LibraryContract {
+                library: "providers",
+                entry: Path::new("schema.ncl"),
+            }),
+        },
+        inputs,
+    )?;
     let evaluation = evaluated.evaluation;
     let configuration_sha256 = files::hash(&serde_json::to_vec(&evaluation.value)?);
     let configuration = rendering::render_config(evaluation.value, &verified.selection)?;
@@ -111,7 +121,16 @@ pub fn check(request: &Request) -> Result<Checked> {
 
 /// Render deterministic OpenTofu JSON, rejecting all drift when a lock is given.
 pub fn render(request: &Request, lock_path: Option<&Path>) -> Result<Value> {
-    let checked = check(request)?;
+    render_with_json_inputs(request, &[], lock_path)
+}
+
+/// Render with the same explicit JSON paths that were used to create the lock.
+pub fn render_with_json_inputs(
+    request: &Request,
+    inputs: &[PathBuf],
+    lock_path: Option<&Path>,
+) -> Result<Value> {
+    let checked = check_with_json_inputs(request, inputs)?;
     if let Some(path) = lock_path {
         let recorded: Lock =
             serde_json::from_value(json::parse(&files::read_limited(path, 4 * 1024 * 1024)?)?)?;

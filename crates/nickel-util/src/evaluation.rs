@@ -4,21 +4,69 @@ use crate::{files, process::capture};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
+    ffi::OsStr,
     fs::{self, File},
     os::fd::AsRawFd,
     path::{Component, Path, PathBuf},
     process::Command,
     time::Duration,
 };
+
+const PROJECT_INPUTS: usize = 100;
+const INPUT_BYTES: usize = 1024 * 1024;
+const PROJECT_BYTES: usize = 16 * INPUT_BYTES;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Evaluation {
     pub value: serde_json::Value,
+    /// Exact byte hashes of staged Nickel modules and explicitly declared data inputs.
     pub modules_sha256: BTreeMap<String, String>,
     pub contract_sha256: Option<String>,
     pub flake_lock_sha256: String,
     pub evaluator: String,
 }
+
+fn excluded(name: &OsStr) -> bool {
+    [
+        ".git",
+        "target",
+        "node_modules",
+        ".direnv",
+        ".zig-cache",
+        "zig-out",
+        "__pycache__",
+    ]
+    .iter()
+    .any(|excluded| name == *excluded)
+}
+
+fn stage_input(
+    relative: &Path,
+    destination: &Path,
+    hashes: &mut BTreeMap<String, String>,
+    bytes: &mut usize,
+    data: &[u8],
+) -> Result<()> {
+    *bytes += data.len();
+    ensure!(
+        *bytes <= PROJECT_BYTES,
+        "Nickel project inputs are too large"
+    );
+    let key = relative.to_str().ok_or_else(|| Error::InvalidPath {
+        path: relative.into(),
+        reason: "Non-UTF-8 Nickel input path",
+    })?;
+    let target = destination.join(relative);
+    fs::create_dir_all(target.parent().ok_or_else(|| Error::InvalidPath {
+        path: target.clone(),
+        reason: "Missing parent",
+    })?)?;
+    fs::write(target, data)?;
+    hashes.insert(key.into(), files::hash(data));
+    Ok(())
+}
+
 fn modules(
     dir: &File,
     relative: &Path,
@@ -32,18 +80,7 @@ fn modules(
     for entry in fs::read_dir(format!("/proc/self/fd/{}", dir.as_raw_fd()))? {
         let entry = entry?;
         let name = entry.file_name();
-        if [
-            ".git",
-            "target",
-            "node_modules",
-            ".direnv",
-            ".zig-cache",
-            "zig-out",
-            "__pycache__",
-        ]
-        .iter()
-        .any(|excluded| name == *excluded)
-        {
+        if excluded(&name) {
             continue;
         }
         *count += 1;
@@ -65,26 +102,62 @@ fn modules(
             let child = files::open_child(dir, &name, true)?;
             modules(&child, &rel, destination, hashes, count, bytes, depth + 1)?;
         } else if rel.extension().is_some_and(|e| e == "ncl") {
-            ensure!(hashes.len() < 100, "Maximum of 100 Nickel modules");
-            let data = files::read_file(files::open_child(dir, &name, false)?, 1024 * 1024)?;
-            *bytes += data.len();
-            ensure!(*bytes <= 16 * 1024 * 1024, "Nickel modules are too large");
-            let target = destination.join(&rel);
-            fs::create_dir_all(target.parent().ok_or_else(|| Error::InvalidPath {
-                path: target.clone(),
-                reason: "Missing parent",
-            })?)?;
-            fs::write(target, &data)?;
-            hashes.insert(
-                rel.to_str()
-                    .ok_or_else(|| Error::InvalidPath {
-                        path: rel.clone(),
-                        reason: "Non-UTF-8 Nickel path",
-                    })?
-                    .into(),
-                files::hash(&data),
+            ensure!(
+                hashes.len() < PROJECT_INPUTS,
+                "Maximum of 100 Nickel project inputs"
             );
+            let data = files::read_file(files::open_child(dir, &name, false)?, INPUT_BYTES)?;
+            stage_input(&rel, destination, hashes, bytes, &data)?;
         }
+    }
+    Ok(())
+}
+
+fn json_inputs(
+    root: &File,
+    destination: &Path,
+    paths: &[PathBuf],
+    hashes: &mut BTreeMap<String, String>,
+    bytes: &mut usize,
+) -> Result<()> {
+    ensure!(
+        paths.len() <= PROJECT_INPUTS - hashes.len(),
+        "Maximum of 100 Nickel project inputs"
+    );
+    for path in paths {
+        normalized_path(path, true)?;
+        ensure!(
+            path.extension().is_some_and(|ext| ext == "json"),
+            "Expected a .json input path: {}",
+            path.display()
+        );
+        ensure!(
+            path.components().all(|part| !excluded(part.as_os_str())),
+            "Excluded Nickel JSON input path: {}",
+            path.display()
+        );
+        let key = path.to_str().ok_or_else(|| Error::InvalidPath {
+            path: path.clone(),
+            reason: "Non-UTF-8 Nickel input path",
+        })?;
+        ensure!(!hashes.contains_key(key), "Duplicate Nickel input: {key}");
+        let parent = path.parent().ok_or_else(|| Error::InvalidPath {
+            path: path.clone(),
+            reason: "Missing parent",
+        })?;
+        let name = path.file_name().ok_or_else(|| Error::InvalidPath {
+            path: path.clone(),
+            reason: "Missing name",
+        })?;
+        let directory = parent
+            .components()
+            .try_fold(root.try_clone()?, |dir, part| {
+                files::open_child(&dir, part.as_os_str(), true)
+            })?;
+        let data = files::read_file(files::open_child(&directory, name, false)?, INPUT_BYTES)?;
+        crate::json::parse(&data)
+            .map_err(|err| err.context(format!("Invalid JSON input: {key}")))?;
+        stage_input(path, destination, hashes, bytes, &data)?;
     }
     Ok(())
 }
@@ -128,6 +201,15 @@ pub struct BundledEvaluation {
 }
 
 pub fn evaluate_bundled(request: &BundleEvaluationRequest<'_>) -> Result<BundledEvaluation> {
+    evaluate_bundled_with_json_inputs(request, &[])
+}
+
+/// Stage explicitly named, project-relative JSON data with the Nickel modules.
+/// The returned source hashes cover the exact bytes of both modules and data.
+pub fn evaluate_bundled_with_json_inputs(
+    request: &BundleEvaluationRequest<'_>,
+    inputs: &[PathBuf],
+) -> Result<BundledEvaluation> {
     normalized_path(request.entry, false)?;
     normalized_path(request.nix, false)?;
     let libraries = stage_libraries(request)?;
@@ -138,6 +220,7 @@ pub fn evaluate_bundled(request: &BundleEvaluationRequest<'_>) -> Result<Bundled
             nix: request.nix,
         },
         Some(&libraries),
+        inputs,
     )?;
     Ok(BundledEvaluation {
         evaluation,
@@ -304,12 +387,13 @@ fn invalid(message: String) -> Error {
 }
 
 pub fn evaluate(request: &EvaluationRequest<'_>) -> Result<Evaluation> {
-    evaluate_with_libraries(request, None)
+    evaluate_with_libraries(request, None, &[])
 }
 
 fn evaluate_with_libraries(
     request: &EvaluationRequest<'_>,
     libraries: Option<&StagedLibraries>,
+    inputs: &[PathBuf],
 ) -> Result<Evaluation> {
     let entry = request.entry;
     ensure!(
@@ -357,18 +441,21 @@ fn evaluate_with_libraries(
     let staged = temp.path().join("config");
     fs::create_dir(&staged)?;
     let mut hashes = BTreeMap::new();
+    let mut bytes = 0;
+    let project = files::open_directory(entry.parent().ok_or_else(|| Error::InvalidPath {
+        path: entry.clone(),
+        reason: "Missing parent",
+    })?)?;
     modules(
-        &files::open_directory(entry.parent().ok_or_else(|| Error::InvalidPath {
-            path: entry.clone(),
-            reason: "Missing parent",
-        })?)?,
+        &project,
         Path::new(""),
         &staged,
         &mut hashes,
         &mut 0,
-        &mut 0,
+        &mut bytes,
         0,
     )?;
+    json_inputs(&project, &staged, inputs, &mut hashes, &mut bytes)?;
     if let Some(libraries) = libraries {
         // Nickel tries the importing module's directory before --import-path.
         // Reserve bundle names throughout the staged project namespace.
@@ -495,6 +582,77 @@ mod json_entry_tests {
             json_entry(&serde_json::Value::String("x".repeat(1024 * 1024))).is_err(),
             "oversized JSON must fail"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn explicitly_declared_json_rejects_host_paths_and_ambiguous_data() -> Result<()> {
+        use std::os::unix::fs::symlink;
+
+        let project = tempfile::tempdir()?;
+        let outside = tempfile::tempdir()?;
+        let root = files::open_directory(project.path())?;
+        fs::write(outside.path().join("data.json"), "{}")?;
+        symlink(outside.path(), project.path().join("external"))?;
+        symlink(
+            outside.path().join("data.json"),
+            project.path().join("link.json"),
+        )?;
+        fs::create_dir(project.path().join(".git"))?;
+        fs::write(project.path().join(".git/local.json"), "{}")?;
+        fs::write(project.path().join("valid.json"), "{}")?;
+        fs::write(project.path().join("renamed.json"), "let x = {} in x")?;
+        fs::write(
+            project.path().join("ambiguous.json"),
+            r#"{"key":1,"key":2}"#,
+        )?;
+        fs::write(
+            project.path().join("oversized.json"),
+            vec![b' '; INPUT_BYTES + 1],
+        )?;
+        for path in [
+            "../outside.json",
+            "./valid.json",
+            ".git/local.json",
+            "external/data.json",
+            "link.json",
+            "renamed.json",
+            "ambiguous.json",
+            "oversized.json",
+            "unset.json",
+        ] {
+            let stage = tempfile::tempdir()?;
+            assert!(
+                json_inputs(
+                    &root,
+                    stage.path(),
+                    &[path.into()],
+                    &mut BTreeMap::new(),
+                    &mut 0
+                )
+                .is_err(),
+                "accepted {path}"
+            );
+            assert_eq!(fs::read_dir(stage.path())?.count(), 0);
+        }
+        let stage = tempfile::tempdir()?;
+        let valid = PathBuf::from("valid.json");
+        assert!(json_inputs(
+            &root,
+            stage.path(),
+            &[outside.path().join("data.json")],
+            &mut BTreeMap::new(),
+            &mut 0
+        )
+        .is_err());
+        assert!(json_inputs(
+            &root,
+            stage.path(),
+            &[valid.clone(), valid],
+            &mut BTreeMap::new(),
+            &mut 0
+        )
+        .is_err());
         Ok(())
     }
 }

@@ -87,3 +87,75 @@ fn replace_requires_an_explicit_output() -> Result<(), Box<dyn Error>> {
     assert!(String::from_utf8_lossy(&result.stderr).contains("--output"));
     Ok(())
 }
+
+#[test]
+fn explicit_json_inputs_are_isolated_and_lock_the_source_bytes() -> Result<(), Box<dyn Error>> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let tmp = tempfile::tempdir()?;
+    let project = tmp.path().join("project");
+    let bundle = tmp.path().join("bundle");
+    let config = project.join("config.ncl");
+    let input = project.join("inputs/site.json");
+    let other = project.join("inputs/other.json");
+    let lock = tmp.path().join("config.lock.json");
+    fs::create_dir_all(project.join("inputs"))?;
+    let json = r#"{"port":443}"#;
+    fs::write(&input, json)?;
+    fs::write(&other, "false")?;
+    fs::write(
+        &config,
+        r#"{resource.terraform_data.fixture.input = import "inputs/site.json"}"#,
+    )?;
+    nickel_tf::bundle::import_schema(
+        &root.join("examples/local/schema.json"),
+        &root.join("examples/local/selection.json"),
+        None,
+        &bundle,
+    )?;
+    let mut args = vec![
+        "check",
+        "--config",
+        text(&config)?,
+        "--resources",
+        text(root)?,
+        "--bundle",
+        text(&bundle)?,
+    ];
+    let omitted = cli(&args)?;
+    assert!(!omitted.status.success());
+    assert!(String::from_utf8_lossy(&omitted.stderr).contains("inputs/site.json"));
+    args.extend(["--json-input", "inputs/site.json"]);
+    let checked = cli(&args)?;
+    assert!(
+        checked.status.success(),
+        "{}",
+        String::from_utf8_lossy(&checked.stderr)
+    );
+    args[0] = "lock";
+    args.extend(["--output", text(&lock)?]);
+    assert!(cli(&args)?.status.success());
+    let recorded: serde_json::Value = serde_json::from_slice(&fs::read(&lock)?)?;
+    assert_eq!(
+        recorded["modules_sha256"]["inputs/site.json"],
+        nickel_util::files::hash(json.as_bytes())
+    );
+    assert!(recorded["modules_sha256"]
+        .get("inputs/other.json")
+        .is_none());
+    args[0] = "render";
+    let lock_option = args.len() - 2;
+    args[lock_option] = "--lock";
+    fs::write(&other, "true")?;
+    let rendered = cli(&args)?;
+    assert!(rendered.status.success());
+    let value: serde_json::Value = serde_json::from_slice(&rendered.stdout)?;
+    assert_eq!(
+        value["resource"]["terraform_data"]["fixture"]["input"]["port"],
+        443
+    );
+    fs::write(&input, format!("{json}\n"))?;
+    let stale = cli(&args)?;
+    assert!(!stale.status.success());
+    assert!(String::from_utf8_lossy(&stale.stderr).contains("Configuration lock is stale"));
+    Ok(())
+}

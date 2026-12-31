@@ -63,6 +63,17 @@ TOFU_BIN="$(nix --extra-experimental-features 'nix-command flakes' eval --raw \
 These native commands initialize a disposable working directory and prepare a
 plan; they do not apply it.
 
+## Explicit JSON inputs
+
+For `let site = import "inputs/site.json" in ...`, pass `--json-input inputs/site.json`
+to `check`, `lock`, and `render`. Repeat the flag for each public JSON file. Paths
+are relative to the entry file's directory. The compiler checks JSON syntax and
+rejects duplicate object keys, symlinks, and paths outside the project. Each
+declared file is copied into the private evaluation sandbox under its original
+name and recorded by its exact byte hash in `modules_sha256`. Keep the same input
+list when rendering with a lock, and review and regenerate the lock after editing
+an input. JSON files become visible to the evaluator only when explicitly declared.
+
 ## Provider schemas and pins
 
 Provider acquisition is an explicit preparation step in a separate OpenTofu

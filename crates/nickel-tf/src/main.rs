@@ -23,13 +23,16 @@ struct Input {
     /// Frozen provider schema bundle produced by import-schema.
     #[arg(long)]
     bundle: PathBuf,
+    /// Stage a public JSON file relative to the entry's directory. Repeat for more files.
+    #[arg(long = "json-input", value_name = "RELATIVE_FILE")]
+    json_inputs: Vec<PathBuf>,
 }
-impl From<Input> for Request {
-    fn from(input: Input) -> Self {
-        Self {
-            config: input.config,
-            resources: input.resources,
-            bundle: input.bundle,
+impl Input {
+    fn request(&self) -> Request {
+        Request {
+            config: self.config.clone(),
+            resources: self.resources.clone(),
+            bundle: self.bundle.clone(),
         }
     }
 }
@@ -89,7 +92,7 @@ fn run(cli: Cli) -> Result<Option<Value>> {
             Ok(None)
         }
         Command::Check { input } => {
-            let checked = nickel_tf::check(&input.into())?;
+            let checked = nickel_tf::check_with_json_inputs(&input.request(), &input.json_inputs)?;
             Ok(Some(
                 json!({"valid":true,"validation":"offline","engine":checked.lock.selection.engine}),
             ))
@@ -100,7 +103,11 @@ fn run(cli: Cli) -> Result<Option<Value>> {
             output,
             replace,
         } => {
-            let manifest = nickel_tf::render(&input.into(), lock.as_deref())?;
+            let manifest = nickel_tf::render_with_json_inputs(
+                &input.request(),
+                &input.json_inputs,
+                lock.as_deref(),
+            )?;
             if let Some(path) = output {
                 files::publish_json(&path, &manifest, replace)?;
                 Ok(None)
@@ -113,7 +120,8 @@ fn run(cli: Cli) -> Result<Option<Value>> {
             output,
             replace,
         } => {
-            files::publish_json(&output, &nickel_tf::lock(&input.into())?, replace)?;
+            let checked = nickel_tf::check_with_json_inputs(&input.request(), &input.json_inputs)?;
+            files::publish_json(&output, &checked.lock, replace)?;
             Ok(None)
         }
     }
