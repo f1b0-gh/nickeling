@@ -7,25 +7,76 @@ installed by the node administrator. The runtime default on the tested kind
 node denies Bubblewrap's creation of a user namespace. The controller cannot
 evaluate a project there without the profile.
 
-## Prepare a node
+## Enroll Linux amd64 nodes
 
-Review [nickel-plane-amd64-v1.json](nickel-plane-amd64-v1.json) against the
-node's security policy. On **each eligible node**, copy the file from this
-release into the kubelet's seccomp directory. For a kubelet with the default
-root, run the following from the source checkout as the node administrator.
+The current checkout adds a provisioning hook and a required scheduling label.
+Enroll the pool **before** rolling out this template, including nodes prepared
+manually for 0.1.1. The released template has no label selector for the profile.
+Review [the profile](nickel-plane-amd64-v1.json) against the node's security
+policy. The installer targets the default kubelet root `/var/lib/kubelet`.
+Nodes need GNU coreutils, unprivileged user namespaces and a compatible
+kernel, runtime and host policy.
+
+Enable the Node authorizer and
+[NodeRestriction admission plugin](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/#node-isolation-restriction).
+The Deployment selects Linux amd64 nodes with the protected label
+`nickeling.io.node-restriction.kubernetes.io/seccomp=amd64-v1-4844229d57812212`.
+The suffix identifies the reviewed profile. Only trusted administrators should
+be able to set this label. Keep the controller's service account separate.
+
+Run [the enrollment hook](../../../scripts/enroll_seccomp.py) from a trusted
+provisioning host when an approved node registers or is replaced. Use a
+reviewed, read-only checkout, Python 3, OpenSSH and a compatible kubectl.
+Give the provisioner `get` and `patch` on only the approved Node names.
+Node patch access is powerful. Restrict changes to this label with admission
+policy where available. Configure the SSH alias for root access with a
+verified host key. Select hosts from inventory, never from cluster addresses.
+The hook sends only the [installer](install-seccomp.sh), boot ID and public
+profile over SSH. It disables agent forwarding and requires known host keys.
 
 ```sh
-install -d -o root -g root -m 0755 /var/lib/kubelet/seccomp/nickeling
-install -o root -g root -m 0644 crates/nickel-plane/deploy/nickel-plane-amd64-v1.json \
-  /var/lib/kubelet/seccomp/nickeling/nickel-plane-amd64-v1.json
+python3 -I scripts/enroll_seccomp.py --kubeconfig /etc/nickeling/nodes.kubeconfig \
+  --context node-enrollment --node worker-01 --ssh-host worker-01
 ```
 
-If only a subset of nodes supports the profile, restrict scheduling to those
-nodes. The path in the manifest is relative to the kubelet's seccomp directory.
-A missing profile prevents the container from starting. Kernel support for
-unprivileged user namespaces and a compatible host security policy are also
-required. Do not grant `SYS_ADMIN`, turn off seccomp, expose an unmasked
-`/proc` or mount a host daemon socket to get past a refusal.
+The installer matches the host boot ID, checks root ownership and directory
+permissions, bounds the input and verifies the full SHA-256 digest. It publishes
+a complete root-owned 0644 file without replacing an existing path. An identical
+installation is rechecked. Symlinks, altered bytes or unexpected permissions
+stop enrollment. The hook checks the Node UID and boot ID again and guards
+label updates with the resource version. A different profile label requires
+an explicit administrator decision.
+
+### Automatic rechecks
+
+For a fixed inventory, install the [service](nickel-seccomp@.service) and
+[timer](nickel-seccomp@.timer) on the **provisioning host** under
+`/etc/systemd/system/`. Put the reviewed checkout at `/opt/nickeling`.
+Use a dedicated `nickel-provisioner` account with home
+`/var/lib/nickel-provisioner`, private SSH configuration, and read access to
+the kubeconfig shown above. Each timer instance uses the Node name as its
+SSH alias. Enable only approved names through inventory management.
+
+```sh
+systemctl daemon-reload
+systemctl enable --now nickel-seccomp@worker-01.timer
+systemctl start nickel-seccomp@worker-01.service
+```
+
+The timer rechecks every ten minutes. For replacement hosts, verify their new
+SSH host keys before enrollment. Disable the timer and remove the label when
+retiring a node. Use a fresh Node object for replacements. Never copy the
+label into a node pool template.
+
+A failed installation attempts to withdraw this version's label from the same
+Node. Monitor the provisioner for errors and check the label manually after
+API outages or conflicts. Scheduling labels cannot evict running Pods or
+detect file changes between checks. Cordon and drain a suspect node before
+repair. A missing Localhost file blocks container creation even with a stale
+label. A changed file could grant unintended permissions. Protect the node
+filesystem and use a new reviewed filename, digest and label for upgrades.
+Do not grant `SYS_ADMIN`, turn off seccomp, expose an unmasked `/proc` or
+mount a host daemon socket to get past a refusal.
 
 ## Verify the target image
 
@@ -78,7 +129,14 @@ The pod retains its normal procfs masks. The evaluator runs in its own PID
 namespace with no procfs mount, no network access and only the staged inputs
 and pinned closure available as read-only binds.
 
-## Local check on 2026-12-31
+## Test coverage
+
+The [kind Deployment test](../../../docs/kubernetes-testing.md#controller-deployment-test)
+uses the same installer and enrollment logic with local transport on its
+disposable node. It checks refusal cases and starts the actual service.
+The SSH inventory and systemd timer require separate site qualification.
+
+### One-shot check on 2026-12-31
 
 A one-shot Pod built from the rendered pod spec ran `nickel-plane check`
 on kind 1.37.0 with containerd 2.3.4 and runc 1.4.3. The disposable test

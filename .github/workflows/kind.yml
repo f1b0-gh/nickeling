@@ -17,7 +17,7 @@ jobs:
   kind:
     name: Kubernetes API (kind)
     runs-on: ubuntu-22.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       CARGO_BUILD_JOBS: '2'
       RUST_TEST_THREADS: '1'
@@ -34,13 +34,20 @@ jobs:
           extra_nix_config: |
             max-jobs = 2
             cores = 2
-      - name: Exercise the real API and clean up the owned cluster
+      - name: Build the Kubernetes controller image from locked sources
         run: |
-          python3 -m unittest discover -s scripts/tests -v
+          nix build --impure --max-jobs 1 --cores 2 --no-update-lock-file --no-write-lock-file \
+            --file crates/nickel-plane/containers kubernetes-image --out-link "$RUNNER_TEMP/nickel-plane-image"
+          docker load --input "$RUNNER_TEMP/nickel-plane-image"
+      - name: Test seccomp, real API behavior and controller recovery on kind
+        run: |
+          python3 -B -m unittest discover -s scripts/tests -v
+          image=$(tar -xOf "$RUNNER_TEMP/nickel-plane-image" manifest.json | jq -er '.[0].RepoTags[0]')
           export CARGO_TARGET_DIR="$RUNNER_TEMP/nickeling-kind-target"
           nix develop --no-update-lock-file --no-write-lock-file \
             path:./crates/nickel-plane --command \
-            python3 scripts/test-kind.py --output "$RUNNER_TEMP/nickeling-kind-evidence"
+            python3 -B scripts/test-kind.py --controller-image "$image" \
+              --output "$RUNNER_TEMP/nickeling-kind-evidence"
       - name: Verify lockfiles were preserved
         if: always()
         run: git diff --exit-code -- Cargo.lock ':(glob)**/flake.lock'

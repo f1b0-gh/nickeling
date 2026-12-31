@@ -8,7 +8,7 @@ The design borrows composition, dependency and reconciliation concepts from
 Crossplane. It does not implement Crossplane APIs, providers or packages.
 
 Tests use the pinned Nickel and OpenTofu engines, disposable HTTP fixtures
-and a real Kubernetes API on kind. The optional Deployment test exercises
+and a real Kubernetes API on kind. The kind CI Deployment test exercises
 `serve` across a Pod restart. This local coverage does not qualify production
 clusters, cloud recovery or Proxmox VMs. The Proxmox example supports
 offline validation and rendering.
@@ -509,10 +509,11 @@ separate explicit integration and are unsupported here.
   Provision the service account/RBAC, secret/config volumes and private persistent
   store separately. Use one replica with Recreate strategy. Supply a pinned image
   containing Nix and the locked closures; the runtime must support unprivileged
-  Bubblewrap namespaces. The Kubernetes controller requires a
-  [node-local seccomp profile and a running pod check](deploy/SECCOMP.md).
+  Bubblewrap namespaces. Before rollout, [enroll the eligible nodes](deploy/SECCOMP.md)
+  to install the seccomp profile and set the scheduling label. Run the
+  one-shot Pod check against the intended image and runtime.
   To exercise `serve` and PVC reattachment on a disposable node, use the
-  [kind Deployment test](../../docs/kubernetes-testing.md#optional-controller-deployment-test).
+  [kind Deployment test](../../docs/kubernetes-testing.md#controller-deployment-test).
   The initializer keeps the runtime default. Neither container needs
   privileged mode or added capabilities. The service templates remain
   experimental.

@@ -18,7 +18,7 @@ nix --extra-experimental-features 'nix-command flakes' develop \
 The shorter command uses the Rust toolchain already on your PATH; both commands
 use the same pinned kind, kubectl and node image. Each run records tool versions.
 
-The same command runs in the `Kubernetes API (kind)` CI job. It prepares kind
+The `Kubernetes API (kind)` CI job also supplies a controller image. It prepares kind
 and kubectl plus the Nickel evaluator from the existing Nix lock and creates a uniquely named disposable
 cluster. No global kind installation is needed. The node image is Kubernetes
 1.37.0, matching the `v1_37` profiles, pinned by digest from the official
@@ -38,7 +38,7 @@ they require this explicitly provisioned cluster. Use `--filter TEST_NAME` for a
 focused run. These tests qualify local API behavior, not k3s, production
 availability, external networking, or workload deployment readiness.
 
-The Deployment test compiles the controller template under the 1.37 profile,
+The API dry-run test compiles the controller template under the 1.37 profile,
 changes only its namespace to the fixture namespace and requests a strict
 server-side dry run. It checks the admitted mounts and confirms the Deployment
 was never persisted. This does not start a Pod or verify the runtime image,
@@ -67,33 +67,51 @@ no StorageClass. The unbound PVC remains NotReady. These tests do not resize PVC
 update immutable StatefulSet claim templates, provision storage, or start Pods.
 Their service account gains only namespaced PVC and StatefulSet access.
 
-## Optional controller Deployment test
+## Controller Deployment test
 
-From a development checkout, supply a trusted controller image already loaded
-into the local Docker daemon. Use an explicit local tag such as
-`nickel-plane:kind-test`. The image must meet the
-[template requirements](../crates/nickel-plane/GUIDE.md#examples-and-qualification)
-and provide `nickel-plane` on its PATH for the read-only status check.
-The checkout's test driver adds this option after the 0.1.1 release.
+CI builds a [Kubernetes-only image](../crates/nickel-plane/containers/nix/kubernetes.nix)
+from the workspace sources, Cargo.lock and the locked x86_64 Linux Nix packages.
+The image includes the frozen resources, registered Nickel closure, private
+local Nix store and credential initializer. It runs as UID 1000. The Docker tag
+comes from the Nix derivation. No registry or host Nix daemon mount is needed.
+
+Reproduce the CI test from a checkout with Docker, jq, GNU tar and Nix
+with flakes enabled. Use a disposable local Docker daemon or check that the
+generated tag is free before loading it.
 
 ```sh
-python3 scripts/test-kind.py --controller-image nickel-plane:kind-test
+archive=$(nix build --impure --max-jobs 1 --cores 2 --no-update-lock-file --no-write-lock-file \
+  --file crates/nickel-plane/containers kubernetes-image --no-link --print-out-paths)
+image=$(tar -xOf "$archive" manifest.json | jq -er '.[0].RepoTags[0]')
+docker load --input "$archive"
+nix develop --no-update-lock-file --no-write-lock-file path:./crates/nickel-plane \
+  --command python3 -B scripts/test-kind.py --controller-image "$image"
 ```
 
-This runs the API suite and then starts the [rendered Deployment](../crates/nickel-plane/deploy/kubernetes.ncl)
-with its normal `serve` arguments. The driver checks the loaded image ID,
-prevents image pulls for both containers and installs the checked-in seccomp
-profile only on its own disposable node. It creates a private PVC, a
-short-lived token and a role limited to reading, watching, creating and
-patching ConfigMaps in the disposable `demo` namespace. The token cannot
-delete the test object or read Secrets.
+The driver preserves the supplied local image. It also accepts a trusted local
+`NAME:TAG` meeting the [template requirements](../crates/nickel-plane/GUIDE.md#examples-and-qualification)
+with `nickel-plane` on PATH. Omit `--controller-image` for the API suite alone.
+
+After the API suite the driver verifies the image ID in kind and disables
+pulls for both containers. Credential-free probes check that the scheduler
+rejects an unenrolled node, the runtime refuses a missing Localhost file
+despite a stale label, and the pinned runtime default blocks Bubblewrap's
+namespace creation. An unrelated failure or timeout fails the test.
+
+The [enrollment hook](../scripts/enroll_seccomp.py) uses Docker exec on the
+verified disposable kind node in place of SSH. The test checks digest and
+symlink refusals, stale label removal, fresh installation and repeat
+verification. It then runs the [rendered Deployment](../crates/nickel-plane/deploy/kubernetes.ncl)
+with its normal `serve` arguments, a private PVC, a short-lived token and a
+role limited to reading, watching, creating and patching ConfigMaps in the
+disposable `demo` namespace. The token cannot patch Nodes, delete the test
+object or read Secrets.
 
 The [fixture](../scripts/fixtures/serve.ncl) manages one ConfigMap.
 After observing Applied and Ready, the driver changes the desired message
 and restarts the Deployment to refresh the subPath mount. It expects a new
 Pod UID and revision, the same PVC and ConfigMap UIDs, and the new message.
-`result.json` records the image ID and both observations. The default CI
-kind job runs without a controller image and skips this additional test.
+`result.json` records the image ID, profile label, refusals and both observations.
 A successful run covers the supplied image and kind storage driver only.
 
 ## Cleanup and evidence

@@ -22,6 +22,7 @@ let
     touch "$out"
   '';
 in {
+  kubernetes-image = import ./nix/kubernetes.nix { inherit pkgs; };
   container-rootfs = rootfs;
   container-rootfs-tf = tfRootfs;
   oci-image = oci.image;

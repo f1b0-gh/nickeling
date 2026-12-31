@@ -1,13 +1,14 @@
 """Refuse unpinned images, foreign nodes and false recovery successes."""
-import importlib.util
+import json
+import sys
 from pathlib import Path
 import subprocess
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
-spec = importlib.util.spec_from_file_location("kind_serve", Path(__file__).parents[1] / "kind_serve.py")
-serve = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(serve)
+with patch.object(sys, "path", [str(Path(__file__).parents[1]), *sys.path]):
+    import kind_serve as serve
+    import enroll_seccomp as enrollment
 
 
 class ServeTests(unittest.TestCase):
@@ -41,3 +42,96 @@ class ServeTests(unittest.TestCase):
         self.assertEqual(role["metadata"]["namespace"], "demo")
         self.assertEqual(rule["resources"], ["configmaps"])
         self.assertEqual(set(rule["verbs"]), {"create", "get", "watch", "patch"})
+
+    def test_refusals_require_the_expected_cause(self):
+        pod = {"spec": {}, "status": {"conditions": [
+            {"type": "PodScheduled", "status": "False", "reason": "Unschedulable",
+             "message": "insufficient memory"}]}}
+        self.assertFalse(serve.refused("unenrolled", pod))
+        pod["spec"]["nodeName"] = "wrong"
+        with self.assertRaises(RuntimeError):
+            serve.refused("unenrolled", pod)
+        waiting = {"reason": "CreateContainerError", "message": "no such file: entrypoint"}
+        pod["status"]["containerStatuses"] = [{"state": {"waiting": waiting}}]
+        self.assertFalse(serve.refused("missing", pod))
+        waiting["message"] = f"{serve.PROFILE}: no such file or directory"
+        self.assertTrue(serve.refused("missing", pod))
+        pod["status"]["containerStatuses"] = [{"state": {"terminated": {"exitCode": 0}}}]
+        for scenario in ("missing", "incompatible"):
+            with self.assertRaises(RuntimeError):
+                serve.refused(scenario, pod)
+
+
+class EnrollmentTests(unittest.TestCase):
+    boot = "01234567-1234-1234-1234-123456789abc"
+
+    def node(self, *, uid="original", version="1", labels=None, **changes):
+        info = {"bootID": self.boot, "operatingSystem": "linux", "architecture": "amd64", **changes}
+        return Mock(stdout=json.dumps({"metadata": {"name": "worker", "uid": uid,
+                     "resourceVersion": version, "labels": labels or {}}, "status": {"nodeInfo": info}}))
+
+    def test_only_the_verified_generation_gets_a_guarded_label(self):
+        run = Mock(side_effect=[self.node(), self.node(version="3"), None])
+        install = Mock(return_value=Mock(stdout=enrollment.SHA256))
+        enrollment.enroll(run, ["kubectl"], "worker", install)
+        command, data = install.call_args.args
+        self.assertEqual(command[-1], self.boot)
+        self.assertEqual(data, (serve.DEPLOY / Path(serve.PROFILE).name).read_text())
+        self.assertEqual(json.loads(run.call_args.args[0][-1]), {"metadata": {
+            "uid": "original", "resourceVersion": "3", "labels": {serve.LABEL: serve.VALUE}}})
+
+    def test_wrong_platform_or_foreign_label_never_reaches_installer(self):
+        install = Mock()
+        for result in (self.node(architecture="arm64"), self.node(bootID="bad"),
+                       self.node(labels={serve.LABEL: "another-profile"})):
+            with self.assertRaises(RuntimeError):
+                enrollment.enroll(Mock(return_value=result), ["kubectl"], "worker", install)
+        install.assert_not_called()
+
+    def test_no_label_after_replacement_reboot_or_concurrent_enrollment(self):
+        for result in (self.node(uid="replacement"), self.node(bootID="aaaaaaa0" + self.boot[8:]),
+                       self.node(labels={serve.LABEL: "another-profile"})):
+            run = Mock(side_effect=[self.node(), result])
+            with self.assertRaises(RuntimeError):
+                enrollment.enroll(run, ["kubectl"], "worker", Mock(return_value=Mock(stdout=enrollment.SHA256)))
+            self.assertEqual(run.call_count, 2)
+
+    def test_failed_install_keeps_a_stale_label_revoked(self):
+        node = self.node(labels={serve.LABEL: serve.VALUE})
+        run = Mock(side_effect=[node, node, None])
+        with self.assertRaises(RuntimeError):
+            enrollment.enroll(run, ["kubectl"], "worker", Mock(return_value=Mock(stdout="wrong digest")))
+        self.assertEqual(json.loads(run.call_args.args[0][-1])["metadata"]["labels"], {serve.LABEL: None})
+        self.assertEqual(run.call_count, 3)
+
+    def test_existing_verified_installation_avoids_label_churn(self):
+        node = self.node(labels={serve.LABEL: serve.VALUE})
+        run = Mock(side_effect=[node, node])
+        enrollment.enroll(run, ["kubectl"], "worker", Mock(return_value=Mock(stdout=enrollment.SHA256)))
+        self.assertEqual(run.call_count, 2)
+        for call in run.call_args_list:
+            self.assertEqual(call.args[0], ["kubectl", "get", "node", "worker", "-o", "json"])
+
+    def test_failed_install_must_not_revoke_a_replacements_label(self):
+        labels = {serve.LABEL: serve.VALUE}
+        run = Mock(side_effect=[self.node(labels=labels), self.node(uid="new", labels=labels)])
+        with self.assertRaises(RuntimeError):
+            enrollment.enroll(run, ["kubectl"], "worker", Mock(return_value=Mock(stdout="wrong digest")))
+        self.assertEqual(run.call_count, 2)
+
+    def test_ssh_uses_explicit_inventory_and_no_cluster_credentials(self):
+        config = Path(__file__).resolve()
+        args = ["enroll", "--kubeconfig", str(config), "--context", "provision",
+                "--node", "worker", "--ssh-host", "trusted-inventory-alias"]
+        replies = [self.node(), Mock(stdout=enrollment.SHA256), self.node(), None]
+        with patch.object(sys, "argv", args), patch.object(subprocess, "run", side_effect=replies) as run:
+            with patch("builtins.print"):
+                enrollment.main()
+        for index in (0, 2, 3):
+            self.assertEqual(run.call_args_list[index].args[0][:5],
+                             ["kubectl", "--kubeconfig", str(config), "--context", "provision"])
+        ssh = run.call_args_list[1]
+        self.assertEqual(ssh.args[0][-2], "trusted-inventory-alias")
+        self.assertIn("-oStrictHostKeyChecking=yes", ssh.args[0])
+        self.assertNotIn(str(config), " ".join(ssh.args[0]))
+        self.assertEqual(ssh.kwargs["input"], (serve.DEPLOY / Path(serve.PROFILE).name).read_text())

@@ -74,8 +74,11 @@ exact-version divergence baseline check are still outside CI.
 The separate [Kubernetes API workflow](../.github/workflows/kind.yml) runs the
 same kind driver as local development. Its `Kubernetes API (kind)` job checks
 real API behavior using a digest-pinned Kubernetes 1.37 node image, with an
-explicit private kubeconfig and automatic cleanup of the owned cluster. It does
-not deploy to an external cluster or establish Scaleway readiness.
+explicit private kubeconfig and automatic cleanup of the owned cluster.
+It builds the [Kubernetes controller image](../crates/nickel-plane/containers/nix/kubernetes.nix)
+from locked inputs and runs the [Deployment test](kubernetes-testing.md#controller-deployment-test)
+including seccomp refusals, enrollment and recovery with a retained PVC.
+External clusters and Scaleway remain outside the scope of this job.
 
 ## Release readiness
 

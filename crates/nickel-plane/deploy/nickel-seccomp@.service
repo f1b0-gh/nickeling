@@ -1,0 +1,17 @@
+[Unit]
+Description=Verify nickel-plane seccomp on enrolled node %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=nickel-provisioner
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+StateDirectory=nickel-provisioner
+StateDirectoryMode=0700
+TimeoutStartSec=5min
+ExecStart=/usr/bin/python3 -I /opt/nickeling/scripts/enroll_seccomp.py --kubeconfig /etc/nickeling/nodes.kubeconfig --context node-enrollment --node %i --ssh-host %i
