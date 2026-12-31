@@ -13,7 +13,10 @@ actual pinned Nickel and OpenTofu, synthetic recovery backends, and a disposable
 Kubernetes HTTP fixture. No live cluster or Proxmox VM has been qualified. The
 Proxmox example is an offline schema/render/native-validation example.
 
-This guide describes 0.1.1. The [published 0.1.0 guide](https://github.com/f1b0-gh/nickeling/blob/05cae8306879dc2f9ca699525de5e2904b32fd42/crates/nickel-plane/GUIDE.md)
+This guide describes the development checkout. The
+[0.1.1 release](https://github.com/f1b0-gh/nickeling/blob/v0.1.1/crates/nickel-plane/GUIDE.md)
+includes the Kubernetes and OpenTofu adapters only. The
+[published 0.1.0 guide](https://github.com/f1b0-gh/nickeling/blob/05cae8306879dc2f9ca699525de5e2904b32fd42/crates/nickel-plane/GUIDE.md)
 covers the earlier binary. The separate apply timeout, binding protections,
 backend restrictions and CA bundle handling are detailed in the
 [upgrade notes](../../docs/releases.md#upgrading-to-011).
@@ -214,14 +217,20 @@ compaction/garbage collection and migration between state locations are deferred
 ### Pull-based edge deployment
 
 The experimental `edge` adapter publishes a release assignment for an enrolled
-deployment. It is disabled by default. From a source checkout, build it with
+deployment. This feature is available only in the edge development checkout.
+It is disabled by default and excluded from 0.1.1. Build it with
 `cargo build --locked -p nickel-plane --no-default-features --features cli,edge`.
 The standard container profiles also leave it disabled.
 
 Use a separate, pre-created directory with mode `0700` for each deployment.
-Only the controller and the trusted management service should have write
-access. Keep the controller store separate. The private target catalog pins
-the tenant, edge, deployment and absolute directory.
+Run the controller and management service under the same dedicated UID.
+The owner is the only ordinary user who can traverse this directory.
+A privileged process with permission to bypass file access checks can
+also reach it. Treat the two services as one trust boundary. Either can
+modify assignments and reports, and sharing a UID can also expose the
+controller store to the management service. Keep the store in a separate
+directory and restrict each service's mounts to what it needs. The private
+target catalog pins the tenant, edge, deployment and absolute directory.
 
 ```json
 {"version":1,"targets":{"site":{"backend":"edge","config":{
