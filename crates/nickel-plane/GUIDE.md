@@ -1,8 +1,9 @@
 # nickel-plane
 
 An experimental Rust controller for typed Nickel compositions. It coordinates
-optional Kubernetes and OpenTofu units, preserving each backend's native state,
-ownership and readiness semantics. Composition functions and named components
+Kubernetes, OpenTofu and [opt-in edge units](#pull-based-edge-deployment),
+preserving each backend's native state, ownership and readiness semantics.
+Composition functions and named components
 live in `nickel-k8s` and `nickel-tf`; neither compiler depends on this controller.
 The design borrows composition, dependency and reconciliation concepts from
 Crossplane. It does not implement Crossplane APIs, providers or packages.
@@ -112,7 +113,8 @@ remove the old instance when appropriate. Explicit adoption and state migration 
 
 A unit declares `backend`, `target`, `configuration`, optional `outputs`,
 `dependsOn`, and `bindings`; OpenTofu units also select a frozen `schema` name.
-Use `nickel-plane/composition.ncl` for constructors, or plain records. Domain
+Use plain records for edge units. The other backends also provide constructors
+in `nickel-plane/composition.ncl`. Domain
 `composition.define Input build` validates inputs and returns a reusable Nickel
 function. `composition.compose` combines named components. OpenTofu rejects
 colliding block identities even when their values are equal; Kubernetes rejects
@@ -208,6 +210,62 @@ Journal and saved plans are retained for diagnosis; monitor store size. Online
 compaction/garbage collection and migration between state locations are deferred.
 
 ## Backends
+
+### Pull-based edge deployment
+
+The experimental `edge` adapter publishes a release assignment for an enrolled
+deployment. It is disabled by default. From a source checkout, build it with
+`cargo build --locked -p nickel-plane --no-default-features --features cli,edge`.
+The standard container profiles also leave it disabled.
+
+Use a separate, pre-created directory with mode `0700` for each deployment.
+Only the controller and the trusted management service should have write
+access. Keep the controller store separate. The private target catalog pins
+the tenant, edge, deployment and absolute directory.
+
+```json
+{"version":1,"targets":{"site":{"backend":"edge","config":{
+  "tenant":"tenant","edge":"edge","deployment":"service","directory":"/srv/assignments/service"
+}}}}
+```
+
+Set the instance ID to `tenant` and the unit ID to `service` for this catalog.
+The unit has the following shape. Replace both example identifiers with the
+approved Git commit and OCI release digest.
+
+```nickel
+{
+  backend = "edge", target = "site",
+  configuration = {
+    tenant = "tenant", edge = "edge", deployment = "service",
+    commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    release = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  },
+}
+```
+
+The caller must read the approved Git ref and verify the release signature and
+artifacts before submitting the instance. In an Updatez deployment, its
+controller performs those checks. `nickel-plane` checks the enrollment and
+the format of the full lowercase Git ID (40 or 64 hex digits) and SHA-256
+digest. It has no Git or registry credentials and cannot establish provenance.
+Edge units support dependency gates. They reject bindings, outputs and deletion.
+
+The defaults are observe and retain. In managed mode, the adapter writes
+`edge-owner.json` and `assignment.json` under the management lock. Changing
+the commit or release advances the generation. Restoring a missing assignment
+reuses the journaled generation. A failed report leaves the assignment available
+for the agent to retry.
+
+The management service authenticates reports and writes `status.json` under
+the same `.updatez-lock`. A ready report must repeat every assignment field,
+including version and generation, and add `phase` set to `"ready"` and an
+`observed` object with `health` set to `true` and `runningRelease` equal to the
+assigned digest. Reports for previous assignments cannot establish readiness.
+Preserve the assignment directory and the controller store together during
+recovery. Replacing the directory invalidates outstanding plans.
+
+### Kubernetes
 
 An explicit Kubernetes CA file accepts a PEM bundle of up to 256 certificates
 within 1 MiB. Only ASCII whitespace may separate PEM certificate blocks.

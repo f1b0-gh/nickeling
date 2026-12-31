@@ -72,6 +72,34 @@ pub struct KubernetesTarget {
     #[serde(default)]
     pub allow_http_loopback: bool,
 }
+#[cfg(feature = "edge")]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EdgeTarget {
+    pub tenant: String,
+    pub edge: String,
+    pub deployment: String,
+    pub directory: PathBuf,
+}
+#[cfg(feature = "edge")]
+impl EdgeTarget {
+    pub(crate) fn validate(&self) -> Result<()> {
+        for id in [&self.tenant, &self.edge, &self.deployment] {
+            validate_id(id)?;
+        }
+        require(
+            self.directory.is_absolute()
+                && self.directory.to_str().is_some()
+                && self.directory.components().all(|c| {
+                    matches!(
+                        c,
+                        std::path::Component::RootDir | std::path::Component::Normal(_)
+                    )
+                }),
+            "Edge assignment directory must be an absolute path without parent traversal",
+        )
+    }
+}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(
     tag = "backend",
@@ -80,12 +108,16 @@ pub struct KubernetesTarget {
     deny_unknown_fields
 )]
 pub enum Target {
+    #[cfg(feature = "edge")]
+    Edge(EdgeTarget),
     OpenTofu(OpenTofuTarget),
     Kubernetes(KubernetesTarget),
 }
 impl Target {
     pub fn kind(&self) -> BackendKind {
         match self {
+            #[cfg(feature = "edge")]
+            Self::Edge(_) => BackendKind::Edge,
             Self::OpenTofu(_) => BackendKind::OpenTofu,
             Self::Kubernetes(_) => BackendKind::Kubernetes,
         }
@@ -105,6 +137,10 @@ impl Targets {
         )?;
         for (name, target) in &self.targets {
             validate_id(name)?;
+            #[cfg(feature = "edge")]
+            if let Target::Edge(config) = target {
+                config.validate()?;
+            }
             if let Target::OpenTofu(config) = target {
                 config.validate()?;
             }
@@ -123,8 +159,26 @@ impl Targets {
 }
 
 impl Target {
+    /// Enforce immutable operator enrollment before the controller accepts a revision.
+    pub fn authorize(&self, instance: &str, id: &str, unit: &crate::model::Unit) -> Result<()> {
+        require(
+            self.kind() == unit.backend,
+            "Target backend differs from unit",
+        )?;
+        #[cfg(not(feature = "edge"))]
+        let _ = (instance, id);
+        #[cfg(feature = "edge")]
+        if let Self::Edge(config) = self {
+            crate::adapters::edge::Release::parse(&unit.configuration)?
+                .authorize(config, instance, id)?;
+        }
+        Ok(())
+    }
+
     fn backend(&self) -> Result<Box<dyn crate::backend::Backend>> {
         match self {
+            #[cfg(feature = "edge")]
+            Self::Edge(config) => Ok(Box::new(crate::adapters::edge::Edge::new(config.clone())?)),
             Self::OpenTofu(config) => {
                 #[cfg(feature = "opentofu")]
                 {

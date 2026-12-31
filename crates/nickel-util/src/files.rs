@@ -23,16 +23,20 @@ pub fn open_directory_child_path(parent: &File, name: &std::ffi::OsStr) -> Resul
 pub fn open_entry(parent: &File, name: &std::ffi::OsStr) -> Result<File> {
     open_entry_kind(parent, name, None, false)
 }
+fn validate_child_name(name: &std::ffi::OsStr) -> Result<()> {
+    ensure!(
+        !name.is_empty() && name != "." && name != ".." && !name.as_bytes().contains(&b'/'),
+        "A single normal path component is required"
+    );
+    Ok(())
+}
 fn open_entry_kind(
     parent: &File,
     name: &std::ffi::OsStr,
     directory: Option<bool>,
     path_only: bool,
 ) -> Result<File> {
-    ensure!(
-        !name.is_empty() && name != "." && name != ".." && !name.as_bytes().contains(&b'/'),
-        "A single normal path component is required"
-    );
+    validate_child_name(name)?;
     let name = CString::new(name.as_bytes())?;
     let flags = if path_only {
         libc::O_PATH
@@ -163,7 +167,7 @@ fn invalid(message: String) -> Error {
     Error::InvalidInput { message }
 }
 
-/// Publish complete JSON through a private temporary file in the pinned parent.
+/// Write and sync the JSON in a private file before atomically installing it.
 /// Existing regular files are replaced only when explicitly requested.
 pub fn publish_json(path: &Path, value: &impl serde::Serialize, replace: bool) -> Result<()> {
     let path = absolute(path)?;
@@ -171,11 +175,24 @@ pub fn publish_json(path: &Path, value: &impl serde::Serialize, replace: bool) -
         path: path.clone(),
         reason: "Missing parent",
     })?)?;
-    let directory = PathBuf::from(format!("/proc/self/fd/{}", parent.as_raw_fd()));
-    let target = directory.join(path.file_name().ok_or_else(|| Error::InvalidPath {
+    let name = path.file_name().ok_or_else(|| Error::InvalidPath {
         path: path.clone(),
         reason: "Missing file name",
-    })?);
+    })?;
+    publish_json_child(&parent, name, value, replace)
+}
+
+/// Publish one direct child of an already open directory. Use a readable
+/// directory descriptor so the rename can be made durable with fsync.
+pub fn publish_json_child(
+    parent: &File,
+    name: &std::ffi::OsStr,
+    value: &impl serde::Serialize,
+    replace: bool,
+) -> Result<()> {
+    validate_child_name(name)?;
+    let directory = PathBuf::from(format!("/proc/self/fd/{}", parent.as_raw_fd()));
+    let target = directory.join(name);
     if replace {
         match std::fs::symlink_metadata(&target) {
             Ok(meta) => ensure!(meta.is_file(), "Destination is not a regular file"),

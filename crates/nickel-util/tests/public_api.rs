@@ -115,3 +115,22 @@ fn independent_process_errors_keep_typed_causes_and_exit_codes() -> Result<(), B
     );
     Ok(())
 }
+
+#[test]
+fn publication_stays_in_the_open_directory_after_a_swap() -> Result<(), Box<dyn StdError>> {
+    let root = tempfile::tempdir()?;
+    let path = root.path().join("site");
+    let original = root.path().join("old");
+    fs::create_dir(&path)?;
+    let parent = files::open_directory(&path)?;
+    fs::rename(&path, &original)?;
+    fs::create_dir(&path)?;
+    let value = json!({"version":1});
+    for name in ["", ".", "..", "../escape", "/absolute", "nested/file"] {
+        assert!(files::publish_json_child(&parent, name.as_ref(), &value, true).is_err());
+    }
+    files::publish_json_child(&parent, "receipt".as_ref(), &value, false)?;
+    assert_eq!(json::parse(&fs::read(original.join("receipt"))?)?, value);
+    assert_eq!(fs::read_dir(path)?.count(), 0);
+    Ok(())
+}

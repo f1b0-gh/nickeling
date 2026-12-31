@@ -24,6 +24,7 @@ clap = { version = "4", features = ["derive"], optional = true }
 
 [features]
 default = ["cli", "opentofu", "kubernetes"]
+edge = []
 opentofu = ["dep:nickel-tf"]
 kubernetes = ["dep:nickel-k8s", "dep:ureq", "dep:webpki-roots"]
 cli = ["dep:clap"]

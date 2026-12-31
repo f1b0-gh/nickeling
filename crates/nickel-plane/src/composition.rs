@@ -175,6 +175,16 @@ pub fn validate_unit(
     configuration: &Value,
 ) -> Result<CompiledUnit> {
     match unit.backend {
+        #[cfg(feature = "edge")]
+        BackendKind::Edge => {
+            crate::adapters::edge::Release::parse(configuration)?;
+            Ok(CompiledUnit {
+                artifact: configuration.clone(),
+                receipt: serde_json::json!({"edgeReleaseVersion":1}),
+                engine_version: None,
+                provider_lock: None,
+            })
+        }
         BackendKind::OpenTofu => {
             #[cfg(feature = "opentofu")]
             {
