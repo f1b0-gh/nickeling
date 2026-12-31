@@ -21,7 +21,7 @@ class API(http.server.BaseHTTPRequestHandler):
     writes = 0
     history = []
     def log_message(self, *args):
-        pass
+        """Keep request history in memory instead of logging response details."""
     def reply(self, code, body):
         self.history.append((self.command,self.path,code))
         data = json.dumps(body).encode()
@@ -47,20 +47,49 @@ class API(http.server.BaseHTTPRequestHandler):
             del self.objects[route.path]
             API.writes += 1
             return self.reply(200, {"status":"Success"})
-        path = route.path + "/" + body["metadata"]["name"] if self.command == "POST" else route.path
+        query = urllib.parse.parse_qs(route.query)
+        manager, = query["fieldManager"]
+        creating = self.command == "POST"
+        path = route.path + "/" + body["metadata"]["name"] if creating else route.path
         old = self.objects.get(path)
-        if self.command == "POST" and old:
-            return self.reply(409, {})
-        if self.command == "PATCH":
-            assert self.headers["Content-Type"] == "application/apply-patch+yaml"
-            if old is None or body["metadata"]["resourceVersion"] != old["metadata"]["resourceVersion"]:
+        if creating:
+            if old is not None:
                 return self.reply(409, {})
-        if "dryRun=All" not in route.query:
+            body["metadata"]["uid"] = f"uid-{API.writes + 1}"
+            body["metadata"]["managedFields"] = [{
+                "manager": manager, "operation": "Update", "apiVersion": body["apiVersion"],
+                "fieldsType": "FieldsV1", "fieldsV1": {"f:data": {"f:message": {}}},
+            }]
+        elif old is None:
+            return self.reply(404, {})
+        elif isinstance(body, list):
+            assert self.headers["Content-Type"] == "application/json-patch+json"
+            # Only the single ConfigMap owner's preconditioned initializer is valid.
+            meta = old["metadata"]
+            owner, = meta["managedFields"]
+            if owner["manager"] != manager or owner["operation"] != "Update" or body != [
+                {"op": "test", "path": "/metadata/uid", "value": meta["uid"]},
+                {"op": "test", "path": "/metadata/resourceVersion", "value": meta["resourceVersion"]},
+                {"op": "test", "path": "/metadata/managedFields/0", "value": owner},
+                {"op": "replace", "path": "/metadata/managedFields/0/operation", "value": "Apply"},
+            ]:
+                return self.reply(422, {})
+            body = copy.deepcopy(old)
+            body["metadata"]["managedFields"][0]["operation"] = "Apply"
+        else:
+            assert self.headers["Content-Type"] == "application/apply-patch+yaml"
+            meta = old["metadata"]
+            owner, = meta["managedFields"]
+            if (owner["manager"] != manager or owner["operation"] != "Apply"
+                    or body["metadata"]["uid"] != meta["uid"]
+                    or body["metadata"]["resourceVersion"] != meta["resourceVersion"]):
+                return self.reply(409, {})
+            body["metadata"]["managedFields"] = copy.deepcopy(meta["managedFields"])
+        body["metadata"]["resourceVersion"] = str(API.writes + 1)
+        if query.get("dryRun") != ["All"]:
             API.writes += 1
-            body["metadata"]["uid"] = old["metadata"]["uid"] if old else "uid-" + str(API.writes)
-            body["metadata"]["resourceVersion"] = str(API.writes)
-            self.objects[path] = copy.deepcopy(body)
-        self.reply(200, body)
+            self.objects[path] = body
+        self.reply(201 if creating else 200, body)
     do_POST = mutation
     do_PATCH = mutation
     do_DELETE = mutation
@@ -107,6 +136,8 @@ def main():
             assert not state["units"]["infrastructure"]["conditions"]["Ready"]
             obj=next(iter(API.objects.values()))
             assert obj["data"]["message"]=="hello from OpenTofu"
+            assert obj["metadata"]["managedFields"][0]["operation"] == "Apply"
+            assert API.writes == 2  # POST and metadata-only initialization
             writes=API.writes
             invoke("reconcile",*args,"--store",store,"--once")
             assert API.writes==writes
