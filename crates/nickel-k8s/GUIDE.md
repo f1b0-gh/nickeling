@@ -8,8 +8,8 @@ This first version operates on public configuration for an existing cluster.
 It does not install Kubernetes, apply resources, manage nodes or upgrade hosts.
 
 For new configurations, use `profiles.v1_37.kubernetes` or
-`profiles.v1_37.k3s`. These profiles and the Job contract require the 0.1.1
-compiler and matching resources. The published 0.1.0 packages only cover
+`profiles.v1_37.k3s`. These profiles and the Job contract require
+nickel-k8s 0.1.1 or later and matching resources. The published 0.1.0 packages only cover
 the original nine resource kinds on 1.34.
 
 ## Build and use

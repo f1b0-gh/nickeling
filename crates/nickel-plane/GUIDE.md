@@ -21,6 +21,11 @@ covers the earlier binary. The separate apply timeout, binding protections,
 backend restrictions and CA bundle handling are detailed in the
 [upgrade notes](../../docs/releases.md#upgrading-to-011).
 
+The [0.1.2 release](https://github.com/f1b0-gh/nickeling/tree/v0.1.2/crates/nickel-plane)
+includes the same two adapters. Read the [0.1.2 upgrade notes](../../docs/releases.md#upgrading-to-012)
+before applying its Kubernetes template. Eligible nodes now require the
+verified seccomp profile label.
+
 ## Build and local use
 
 Run these commands from the workspace root on x86_64 Linux, with Rust, a C
@@ -196,7 +201,7 @@ bypass those checks, authorize adoption, or substitute a new plan for an explici
 approved operation.
 
 In 0.1.1, a successful planning retry can still report the earlier failure.
-In this checkout, `plan --retry-failed` clears the stale error when the new
+In 0.1.2, `plan --retry-failed` clears the stale error when the new
 plan is ready. A failed workload rollout still reports Failed. Review the
 new plan before approving it.
 

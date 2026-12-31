@@ -6,19 +6,19 @@ The compiler imports explicitly prepared provider schemas, generates their
 Nickel contracts, then validates and renders `.tf.json`. It preserves deferred
 OpenTofu expressions and locks the inputs used to produce the result.
 
-[Schemas and expressions](https://github.com/f1b0-gh/nickeling/blob/v0.1.1/crates/nickel-tf/GUIDE.md) · [Examples](https://github.com/f1b0-gh/nickeling/blob/v0.1.1/crates/nickel-tf/examples) ·
-[Development](https://github.com/f1b0-gh/nickeling/blob/v0.1.1/docs/development.md)
+[Schemas and expressions](https://github.com/f1b0-gh/nickeling/blob/v0.1.2/crates/nickel-tf/GUIDE.md) · [Examples](https://github.com/f1b0-gh/nickeling/tree/v0.1.2/crates/nickel-tf/examples) ·
+[Development](https://github.com/f1b0-gh/nickeling/blob/v0.1.2/docs/development.md)
 
 ## Install
 
-To install the 0.1.1 release from crates.io, run the following command.
+To install the 0.1.2 release from crates.io, run the following command.
 
 ```sh
-cargo install --registry crates-io nickel-tf --version 0.1.1 --locked
+cargo install --registry crates-io nickel-tf --version '=0.1.2' --locked
 ```
 
 The executable needs matching trusted Nickel/Nix resources; see
-[resource installation](https://github.com/f1b0-gh/nickeling/blob/v0.1.1/docs/development.md#cli-installation-and-resources).
+[resource installation](https://github.com/f1b0-gh/nickeling/blob/v0.1.2/docs/development.md#cli-installation-and-resources).
 The commands below use a source checkout.
 
 ## A local example
@@ -52,7 +52,7 @@ commands do not apply any infrastructure and need no cloud account.
 | `render` | Produce `.tf.json`, optionally bound to a lock |
 
 The installed CLI also needs the matching Nickel/Nix resource directory.
-See [installation and resources](https://github.com/f1b0-gh/nickeling/blob/v0.1.1/README.md#installation-and-resources);
+See [installation and resources](https://github.com/f1b0-gh/nickeling/blob/v0.1.2/README.md#installation-and-resources);
 `cargo install` installs the executable only.
 
 ## Scope
@@ -64,11 +64,11 @@ their own, establish the provenance of a provider binary.
 
 Modules, remote backends and provisioners are outside the initial scope.
 Rendered output may contain values you supply: keep secrets and OpenTofu state
-out of version control. Use [nickel-plane](https://github.com/f1b0-gh/nickeling/blob/v0.1.1/crates/nickel-plane/README.md) to
+out of version control. Use [nickel-plane](https://github.com/f1b0-gh/nickeling/blob/v0.1.2/crates/nickel-plane/README.md) to
 coordinate execution.
 
 The Rust API stays free of Clap with `default-features = false`.
 
-[Published source](https://github.com/f1b0-gh/nickeling/tree/v0.1.1/crates/nickel-tf) · [0.1.1 archive checksum](https://crates.io/api/v1/crates/nickel-tf/0.1.1)
+[Published source](https://github.com/f1b0-gh/nickeling/tree/v0.1.2/crates/nickel-tf) · [0.1.2 archive checksum](https://crates.io/api/v1/crates/nickel-tf/0.1.2)
 
 [Architecture](ARCHITECTURE.md)

@@ -179,17 +179,27 @@ def verify_profiles(run, admin, node, control, deployment):
     enroll(run, admin, node, install)  # Verify an existing installation too.
 
 
-def ready(run, admin, expected):
+def ready(run, admin, expected, previous_uid=None):
     control = admin + ["-n", "control"]
     run(control + ["rollout", "status", "deployment/nickel-plane", "--timeout=150s"], timeout=165)
-    pods = run(control + ["get", "pods", "-l", "app=nickel-plane", "-o", "json"])
-    pod, = json.loads(pods.stdout)["items"]
-    metadata = pod["metadata"]
     volume = json.loads(run(control + ["get", "pvc", "nickel-plane", "-o", "json"]).stdout)
     if volume["status"]["phase"] != "Bound":
         raise RuntimeError("The controller PVC is not bound")
     deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
+        # Rollout can complete while the terminating Pod is still listed.
+        # Never choose between writers or exec into the previous generation.
+        result = run(control + ["get", "pods", "-l", "app=nickel-plane", "-o", "json"])
+        pods = json.loads(result.stdout)["items"]
+        if len(pods) != 1:
+            time.sleep(2)
+            continue
+        metadata = pods[0]["metadata"]
+        conditions = pods[0].get("status", {}).get("conditions", [])
+        if (metadata.get("deletionTimestamp") or metadata["uid"] == previous_uid
+                or not any(c["type"] == "Ready" and c["status"] == "True" for c in conditions)):
+            time.sleep(2)
+            continue
         status = run(control + ["exec", metadata["name"], "-c", "controller", "--", "nickel-plane",
                                 "status", "--store", "/state/store", "--instance", "serve-test"], check=False)
         if status.returncode == 0:
@@ -238,7 +248,7 @@ def exercise(run, kind, name, node, admin, ca, image, digest):
     patch = {"data": {"main.ncl": source.replace('"first"', '"second"')}}
     run(control + ["patch", "configmap", "nickel-plane-config", "--type=merge", "-p", json.dumps(patch)])
     run(control + ["rollout", "restart", "deployment/nickel-plane"])
-    second = ready(run, admin, "second")
+    second = ready(run, admin, "second", previous_uid=first["pod"])
     check_restart(first, second)
     return {"first": first, "second": second, "profile": VALUE,
             "refusals": ["unenrolled", "missing", "incompatible", "corrupt", "symlink"]}

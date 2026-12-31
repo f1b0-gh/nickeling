@@ -1,5 +1,30 @@
 # Releases
 
+## Upgrading to 0.1.2
+
+Use the same version of all four crates and their resources. If you are
+upgrading from 0.1.0, read the [controller fixes](#controller-fixes) and
+[compatibility notes](#compatibility-and-known-issues) before resuming automation.
+
+- **Enroll Kubernetes nodes before rollout.** The 0.1.2 Deployment schedules
+  only on Linux amd64 nodes with the matching protected seccomp label.
+  A manually installed 0.1.1 profile alone leaves new Pods pending. The
+  [provisioning hook](../crates/nickel-plane/deploy/SECCOMP.md) verifies the
+  existing profile or installs it, then labels the node. It needs a trusted
+  administrator and the full source checkout. Keep those privileges separate
+  from the controller. Check the target runtime and storage driver before
+  replacing the existing Pod.
+- A successful planning retry clears an earlier planning error. Current
+  rollout failures and execution retry limits still apply. Review the new
+  plan before approving it.
+- The workspace requires serde_json 1.0.157 or later. The source lock selects
+  1.0.158. The development shell and CI use Rust 1.101.0.
+- The [kind suite](kubernetes-testing.md#controller-deployment-test) exercises
+  a Nix-built controller image, profile refusals and a restart with retained
+  state. The [OpenTofu recovery test](../crates/nickel-plane/tests/http_recovery.py)
+  uses a disposable loopback HTTP backend. Neither test qualifies production
+  storage or live cloud recovery.
+
 ## Upgrading to 0.1.1
 
 Use the [0.1.1 packages](#published-011-packages) with their matching resources.
@@ -35,8 +60,8 @@ approving a fresh plan. Never clear a state lock without verifying its owner.
   an unsupported setting, leave it out of managed operation.
 - Kubernetes CA bundles allow only PEM certificates separated by whitespace.
   Comments are rejected. Use `privateDiagnostics` for bounded, private
-  admission field paths. The [deployment template](../crates/nickel-plane/deploy/kubernetes.ncl)
-  now uses a non-root initializer. Install the [controller seccomp profile](../crates/nickel-plane/deploy/SECCOMP.md)
+  admission field paths. The [deployment template](https://github.com/f1b0-gh/nickeling/blob/v0.1.1/crates/nickel-plane/deploy/kubernetes.ncl)
+  now uses a non-root initializer. Install the [controller seccomp profile](https://github.com/f1b0-gh/nickeling/blob/v0.1.1/crates/nickel-plane/deploy/SECCOMP.md)
   on eligible Linux amd64 nodes before rollout. Test the actual image with
   `nickel-plane check` in a pod. Nickel evaluation no longer mounts procfs.
   Review image, PVC and credential rotation
