@@ -28,6 +28,36 @@ class ServeTests(unittest.TestCase):
                 serve.prepare_node(run, "kind", name, name + "-control-plane", "plane:v1", "expected")
             self.assertEqual(run.call_count, count)
 
+    def test_rollout_waits_for_one_ready_pod_before_exec(self):
+        def pod(uid, ready="True", **fields):
+            return {"metadata": {"uid": uid, "name": uid, **fields},
+                    "status": {"phase": "Running", "conditions": [{"type": "Ready", "status": ready}]}}
+
+        new = pod("new")
+        old = pod("old", deletionTimestamp="2026-12-31T12:00:00Z")
+        snapshots = iter([[old, new], [old], [pod("old")], [], [pod("new", "False")], [new]])
+        commands = []
+
+        def run(args, **kwargs):
+            commands.append(args)
+            if "pods" in args:
+                data = {"items": next(snapshots)}
+            elif "pvc" in args:
+                data = {"metadata": {"uid": "claim"}, "status": {"phase": "Bound"}}
+            elif "exec" in args:
+                data = {"revision": "next", "units": {"settings": {"conditions": {"Applied": True, "Ready": True}}}}
+            elif "configmap" in args:
+                data = {"metadata": {"uid": "object"}, "data": {"message": "second"}}
+            else:
+                data = {}
+            return subprocess.CompletedProcess(args, 0, json.dumps(data))
+
+        with patch.object(serve.time, "sleep") as sleep:
+            result = serve.ready(run, ["kubectl"], "second", previous_uid="old")
+        self.assertEqual(result["pod"], "new")
+        self.assertEqual(sleep.call_count, 5)
+        self.assertEqual([cmd[cmd.index("exec") + 1] for cmd in commands if "exec" in cmd], ["new"])
+
     def test_only_a_new_pod_and_revision_with_the_original_uid_can_pass(self):
         first = {"claim": "disk", "pod": "a", "revision": "old", "object": "original"}
         second = {"claim": "disk", "pod": "b", "revision": "new", "object": "original"}
