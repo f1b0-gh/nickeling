@@ -7,13 +7,16 @@ live in `nickel-k8s` and `nickel-tf`; neither compiler depends on this controlle
 The design borrows composition, dependency and reconciliation concepts from
 Crossplane. It does not implement Crossplane APIs, providers or packages.
 
-The initial implementation has **local-fixture qualification**. Tests use the
-actual pinned Nickel and OpenTofu, synthetic recovery backends, and a disposable
-Kubernetes HTTP fixture. No live cluster or Proxmox VM has been qualified. The
-Proxmox example is an offline schema/render/native-validation example.
+Tests use the pinned Nickel and OpenTofu engines, disposable HTTP fixtures
+and a real Kubernetes API on kind. The optional Deployment test exercises
+`serve` across a Pod restart. This local coverage does not qualify production
+clusters, cloud recovery or Proxmox VMs. The Proxmox example supports
+offline validation and rendering.
 
-This guide describes the checkout. See the [0.1.1 guide](https://github.com/f1b0-gh/nickeling/blob/v0.1.1/crates/nickel-plane/GUIDE.md)
-for the published release. The [published 0.1.0 guide](https://github.com/f1b0-gh/nickeling/blob/05cae8306879dc2f9ca699525de5e2904b32fd42/crates/nickel-plane/GUIDE.md)
+This guide describes the development checkout. The
+[0.1.1 release](https://github.com/f1b0-gh/nickeling/blob/v0.1.1/crates/nickel-plane/GUIDE.md)
+includes the Kubernetes and OpenTofu adapters only. The
+[published 0.1.0 guide](https://github.com/f1b0-gh/nickeling/blob/05cae8306879dc2f9ca699525de5e2904b32fd42/crates/nickel-plane/GUIDE.md)
 covers the earlier binary. The separate apply timeout, binding protections,
 backend restrictions and CA bundle handling are detailed in the
 [upgrade notes](../../docs/releases.md#upgrading-to-011).
