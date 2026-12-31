@@ -14,9 +14,10 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
-# Official kind v0.33.0 release, Kubernetes 1.34 matching the contracts' minor.
+# Official kind v0.33.0 release, Kubernetes 1.37 matching the v1_37 profiles.
 # https://github.com/kubernetes-sigs/kind/releases/tag/v0.33.0
-IMAGE = "kindest/node:v1.34.11@sha256:44e222ee2132dab25ff87301682f89eb82c7880ea3a1bf543bfe9708fd08d67d"
+SERVER_VERSION = "v1.37.0"
+IMAGE = f"kindest/node:{SERVER_VERSION}@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5"
 
 
 def run(args, *, timeout=60, input=None, env=None, check=True):
@@ -224,6 +225,7 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     kind = pinned("kind")
     kubectl = pinned("kubectl")
+    nickel = pinned("nickel")
     local_docker_endpoint(os.environ)
     run(["docker", "version"])
     clusters = run([str(kind), "get", "clusters"]).stdout.splitlines()
@@ -237,7 +239,7 @@ def main():
     fingerprints = source_fingerprints()
     (output / "reproduce.json").write_text(json.dumps({"command":["python3", "scripts/test-kind.py", "--filter", args.filter],
         "image":IMAGE,"source_revision":run(["git", "rev-parse", "HEAD"]).stdout.strip(),
-        "kind_path":str(kind),"kubectl_path":str(kubectl),
+        "kind_path":str(kind),"kubectl_path":str(kubectl),"nickel_path":str(nickel),
         "kind_version":summary["kind"],"rustc":run(["rustc", "--version"]).stdout.strip(),
         "cargo":run(["cargo", "--version"]).stdout.strip(),
         "docker":run(["docker", "version", "--format", "{{.Client.Version}} / {{.Server.Version}}"]).stdout.strip(),
@@ -293,6 +295,8 @@ def main():
         private(output / "target.json", json.dumps({"server":cluster["server"],"namespace":"nickeling-api",
             "caFile":str(ca),"tokenFile":str(token),"allowHttpLoopback":False}))
         summary["server_version"] = json.loads(run(admin + ["get", "--raw=/version"]).stdout)["gitVersion"]
+        if summary["server_version"] != SERVER_VERSION:
+            raise RuntimeError("API version does not match the pinned node image")
         print(f"Real API ready: {summary['server_version']}; running Rust tests", flush=True)
         env = os.environ.copy()
         env.update(NICKELING_KIND_FIXTURE=str(output), CARGO_BUILD_JOBS="2", RUST_TEST_THREADS="1")

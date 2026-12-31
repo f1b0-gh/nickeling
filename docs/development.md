@@ -69,7 +69,7 @@ establish their coverage.
 
 The separate [Kubernetes API workflow](../.github/workflows/kind.yml) runs the
 same kind driver as local development. Its `Kubernetes API (kind)` job checks
-real API behavior using a digest-pinned Kubernetes 1.34 node image, with an
+real API behavior using a digest-pinned Kubernetes 1.37 node image, with an
 explicit private kubeconfig and automatic cleanup of the owned cluster. It does
 not deploy to an external cluster or establish Scaleway readiness.
 

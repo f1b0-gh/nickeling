@@ -94,7 +94,7 @@ let settings = c.define {name | String, mode | String} (fun p => [{
     metadata = {name = p.name, namespace = "demo"},
     data = {mode = p.mode},
 }]) in
-c.compose (profiles.kubernetes {}) {
+c.compose (profiles.v1_37.kubernetes {}) {
   app = settings {name = "settings", mode = "safe"},
 }
 ```
@@ -184,8 +184,9 @@ proposed operations; `apply` requires a specific operation and refuses stale
 plans. By default, an instance only observes resources and retains them when
 removed from management.
 
-The Kubernetes compiler in this checkout adds Jobs to the nine resource kinds
-in the 0.1.0 release. CRDs and Secret
+This checkout adds [Kubernetes and k3s 1.37 profiles](crates/nickel-k8s/GUIDE.md#supported-versions-and-resources)
+and Job support to the nine Kubernetes resource kinds in the 0.1.0 release.
+The original profiles still select the 1.34 contracts. CRDs and Secret
 objects are rejected. OpenTofu compilation excludes modules and provisioners.
 See each component's guide for supported inputs and execution limits.
 

@@ -5,6 +5,6 @@ let settings = c.define {name | String, mode | String} (fun p => [{
     metadata = {name = p.name, namespace = "demo"},
     data = {mode = p.mode},
 }]) in
-c.compose (profiles.kubernetes {}) {
+c.compose (profiles.v1_37.kubernetes {}) {
   app = settings {name = "settings", mode = "safe"},
 }

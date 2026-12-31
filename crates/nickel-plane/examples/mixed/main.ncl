@@ -14,7 +14,7 @@ let profiles = import "/libraries/nickel-k8s/profiles.ncl" in
    },outputs.message.pointer="/outputs/message",
   },
   application={backend="kubernetes",target="cluster",
-   configuration=k.compose (profiles.kubernetes {}) {
+   configuration=k.compose (profiles.v1_37.kubernetes {}) {
     settings=[{apiVersion="v1",kind="ConfigMap",metadata={name="settings",namespace="demo"},data.message="pending"}],
    },
    bindings=[{fromUnit="infrastructure",output="message",to="/resources/0/data/message",condition="applied"}],

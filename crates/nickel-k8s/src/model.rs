@@ -95,19 +95,19 @@ fn workload_claims(resource: &Value, target: &Target) -> Result<()> {
 pub(crate) fn normalize(mut bundle: Bundle) -> Result<(Target, Value)> {
     let target = &bundle.target;
     require(
-        target.schema_version == "1.34.0",
-        "Supported Kubernetes schema version: 1.34.0",
-    )?;
-    require(
-        match target.distribution.as_str() {
-            "kubernetes" => target.k3s_version.is_none() && target.kubernetes_version == "1.34.0",
-            "k3s" => {
-                target.k3s_version.as_deref() == Some("v1.34.1+k3s1")
-                    && target.kubernetes_version == "1.34.1"
-            }
-            _ => false,
-        },
-        "Unsupported distribution/version combination",
+        matches!(
+            (
+                target.distribution.as_str(),
+                target.kubernetes_version.as_str(),
+                target.schema_version.as_str(),
+                target.k3s_version.as_deref(),
+            ),
+            ("kubernetes", "1.34.0", "1.34.0", None)
+                | ("k3s", "1.34.1", "1.34.0", Some("v1.34.1+k3s1"))
+                | ("kubernetes", "1.37.0", "1.37.0", None)
+                | ("k3s", "1.37.0", "1.37.0", Some("v1.37.0+k3s1"))
+        ),
+        "Unsupported distribution, Kubernetes version or schema version",
     )?;
     for class in [&target.ingress_class, &target.storage_class]
         .into_iter()

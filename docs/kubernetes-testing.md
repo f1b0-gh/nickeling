@@ -1,7 +1,7 @@
 # Real Kubernetes API tests
 
-From the repository root, with Python 3, Nix, Rust and access to a local Docker
-daemon:
+From the repository root, with Python 3, Nix, Rust, Bubblewrap, `prlimit`,
+unprivileged user namespaces and access to a local Docker daemon, run
 
 ```sh
 python3 scripts/test-kind.py
@@ -19,9 +19,9 @@ The shorter command uses the Rust toolchain already on your PATH; both commands
 use the same pinned kind, kubectl and node image. Each run records tool versions.
 
 The same command runs in the `Kubernetes API (kind)` CI job. It prepares kind
-and kubectl from the existing Nix lock and creates a uniquely named disposable
+and kubectl plus the Nickel evaluator from the existing Nix lock and creates a uniquely named disposable
 cluster. No global kind installation is needed. The node image is Kubernetes
-1.34.11, matching the contracts' 1.34 minor, pinned by digest from the official
+1.37.0, matching the `v1_37` profiles, pinned by digest from the official
 [kind 0.33.0 release](https://github.com/kubernetes-sigs/kind/releases/tag/v0.33.0).
 The Docker image download is separate from compiler/evaluator execution.
 
@@ -37,6 +37,12 @@ drift and refusal behavior. They are ignored by ordinary `cargo test` because
 they require this explicitly provisioned cluster. Use `--filter TEST_NAME` for a
 focused run. These tests qualify local API behavior, not k3s, production
 availability, external networking, or workload deployment readiness.
+
+The Deployment test compiles the controller template under the 1.37 profile,
+changes only its namespace to the fixture namespace and requests a strict
+server-side dry run. It checks the admitted mounts and confirms the Deployment
+was never persisted. This does not start a Pod or verify the runtime image,
+mount permissions or credential rotation.
 
 Compound-protocol fixtures use the actual Store/controller with real HTTP. They
 cover full creation plus metadata-only initialization, subsequent SSA changes and

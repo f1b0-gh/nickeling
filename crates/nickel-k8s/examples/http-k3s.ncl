@@ -1,6 +1,6 @@
 let profiles = import "/libraries/nickel-k8s/profiles.ncl" in
 let application = import "/libraries/nickel-k8s/application.ncl" in
-let chosenTarget = profiles.k3s {
+let chosenTarget = profiles.v1_37.k3s {
   ingressClass = "traefik",
   storageClass = "local-path",
   networkPolicy = true,

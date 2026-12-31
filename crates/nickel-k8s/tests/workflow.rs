@@ -211,8 +211,13 @@ fn locks_cover_imported_modules_and_transitive_library_files() -> Result<(), Box
 fn resource_order_is_deterministic_and_profiles_share_composition() -> Result<(), Box<dyn Error>> {
     let original = fs::read_to_string(resources().join("examples/http-k3s.ncl"))?;
     let (_first, request1) = config(&original)?;
-    let (_second, request2) = config(&original.replace("profiles.k3s", "profiles.kubernetes"))?;
-    assert_eq!(render(&request1, None)?, render(&request2, None)?);
+    let (_second, request2) =
+        config(&original.replace("profiles.v1_37.k3s", "profiles.v1_37.kubernetes"))?;
+    let first = nickel_k8s::check(&request1)?;
+    let second = nickel_k8s::check(&request2)?;
+    assert_eq!(first.target.distribution, "k3s");
+    assert_eq!(second.target.distribution, "kubernetes");
+    assert_eq!(first.manifest, second.manifest);
     let prefix = r#"let p=import "/libraries/nickel-k8s/profiles.ncl" in {target=p.kubernetes {},resources="#;
     let one = r#"{apiVersion="v1",kind="ConfigMap",metadata={name="a",namespace="demo"}}"#;
     let two = one.replace("name=\"a\"", "name=\"b\"");
@@ -313,5 +318,109 @@ fn claim_templates_obey_storage_capabilities() -> Result<(), Box<dyn Error>> {
             "implicit default storage classes must be explicit"
         );
     }
+    Ok(())
+}
+
+#[test]
+fn profiles_select_distinct_contracts_and_bind_the_version_to_the_lock(
+) -> Result<(), Box<dyn Error>> {
+    let source = r#"let profiles = import "/libraries/nickel-k8s/profiles.ncl" in
+    {target=profiles.v1_37.kubernetes {},resources=[{
+        apiVersion="apps/v1",kind="Deployment",metadata={name="probe",namespace="demo"},
+        spec={selector.matchLabels.app="probe",template={
+            metadata.labels.app="probe",
+            spec.containers=[{name="probe",image="web:1",
+                readinessProbe.httpGet={path="/",port=8080,protocol="HTTP1"}}]
+        }}
+    }]}"#;
+    let (temp, request) = config(source)?;
+    let checked = nickel_k8s::check(&request)?;
+    assert_eq!(checked.target.kubernetes_version, "1.37.0");
+    assert_eq!(checked.target.schema_version, "1.37.0");
+    assert_eq!(checked.target.k3s_version, None);
+    let path = temp.path().join("probe.lock.json");
+    files::publish_json(&path, &checked.lock, false)?;
+    assert_eq!(render(&request, Some(&path))?, checked.manifest);
+
+    fs::write(&request.config, source.replace("kubernetes {}", "k3s {}"))?;
+    let k3s = nickel_k8s::check(&request)?;
+    assert_eq!(k3s.target.k3s_version.as_deref(), Some("v1.37.0+k3s1"));
+    assert_eq!(k3s.manifest, checked.manifest);
+    assert!(render(&request, Some(&path)).is_err());
+
+    for invalid in [
+        source.replace("v1_37.", ""),
+        source.replace("v1_37.kubernetes", "k3s"),
+        source.replace("protocol=\"HTTP1\"", "protocol=1"),
+        source.replace("protocol=", "protcol="),
+    ] {
+        fs::write(&request.config, invalid)?;
+        assert!(matches!(
+            render(&request, None),
+            Err(nickel_util::error::Error::Nickel { .. })
+        ));
+    }
+    Ok(())
+}
+
+#[test]
+fn mismatched_schema_or_distribution_is_refused_even_for_empty_bundles() {
+    for (distribution, api, schema, build) in [
+        ("kubernetes", "1.37.0", "1.34.0", None),
+        ("kubernetes", "1.34.0", "1.37.0", None),
+        ("kubernetes", "1.37.0", "1.37.0", Some("v1.37.0+k3s1")),
+        ("k3s", "1.37.0", "1.37.0", Some("v1.34.1+k3s1")),
+        ("k3s", "1.37.0", "1.37.0", None),
+        ("kubernetes", "1.38.0", "1.38.0", None),
+    ] {
+        let mut target = json!({"distribution":distribution,"kubernetesVersion":api,
+            "schemaVersion":schema,"ingressClass":null,"storageClass":null,"networkPolicy":false});
+        if let Some(version) = build {
+            target["k3sVersion"] = json!(version);
+        }
+        let value = json!({"target":target,"resources":[]});
+        assert!(
+            nickel_k8s::check_value(&value, &resources()).is_err(),
+            "{target}"
+        );
+    }
+}
+
+#[test]
+fn altered_generated_contracts_and_incomplete_provenance_are_refused() -> Result<(), Box<dyn Error>>
+{
+    let (_temp, mut request) =
+        config(&GENERIC.replace("profiles.kubernetes", "profiles.v1_37.kubernetes"))?;
+    let library = tempfile::tempdir()?;
+    nickel_util::sources::snapshot(
+        &resources(),
+        &nickel_util::sources::Sources {
+            include: vec!["flake.nix".into(), "flake.lock".into(), "nickel".into()],
+            exclude: vec![],
+        },
+        Some(library.path()),
+    )?;
+    request.resources = library.path().into();
+    let dir = library.path().join("nickel/contracts/v1.37.0");
+    let file = dir.join("deployment-apps-v1.ncl");
+    let original = fs::read(&file)?;
+    fs::write(&file, "Dyn")?;
+    assert!(matches!(
+        lock(&request),
+        Err(nickel_util::error::Error::InvalidInput { .. })
+    ));
+    fs::write(&file, original)?;
+    let provenance = dir.join("provenance.json");
+    let mut record: serde_json::Value = serde_json::from_slice(&fs::read(&provenance)?)?;
+    record["files"]
+        .as_object_mut()
+        .ok_or("files")?
+        .remove("deployment-apps-v1.ncl")
+        .ok_or("entry")?;
+    fs::write(provenance, serde_json::to_vec(&record)?)?;
+    assert!(matches!(
+        lock(&request),
+        Err(nickel_util::error::Error::InvalidInput { .. })
+    ));
     Ok(())
 }

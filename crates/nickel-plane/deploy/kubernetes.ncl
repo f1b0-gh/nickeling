@@ -1,7 +1,7 @@
 # Render with nickel-k8s. Build and supply your own pinned controller image.
 let profiles = import "/libraries/nickel-k8s/profiles.ncl" in
 {
- target=profiles.kubernetes {},
+ target=profiles.v1_37.kubernetes {},
  resources=[{
   apiVersion="apps/v1",kind="Deployment",metadata={name="nickel-plane",namespace="control"},
   spec={replicas=1,strategy.type="Recreate",selector.matchLabels.app="nickel-plane",template={

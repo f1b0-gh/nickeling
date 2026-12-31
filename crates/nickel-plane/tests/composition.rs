@@ -37,7 +37,7 @@ fn composed_domains_validate_and_lock_transitive_inputs() -> Result<(), Box<dyn 
   infra={backend="opentofu",target="local",schema="local",configuration=t.compose {
    a={resource.terraform_data.a.input="literal"},b={resource.terraform_data.b={}}
   }},
-  app={backend="kubernetes",target="cluster",configuration=k.compose (profiles.kubernetes {}) {
+  app={backend="kubernetes",target="cluster",configuration=k.compose (profiles.v1_37.kubernetes {}) {
    application=[{apiVersion="v1",kind="ConfigMap",metadata={name=p.name,namespace="test"},data={url="pending"}}]
   }}
  }}
@@ -54,6 +54,10 @@ fn composed_domains_validate_and_lock_transitive_inputs() -> Result<(), Box<dyn 
     let one = compile(&req)?;
     let two = compile(&req)?;
     assert_eq!(one.revision, two.revision);
+    assert_eq!(
+        one.units["app"].receipt["target"]["schemaVersion"],
+        "1.37.0"
+    );
     assert_eq!(
         one.units["infra"].artifact["resource"]["terraform_data"]["b"],
         json!({})

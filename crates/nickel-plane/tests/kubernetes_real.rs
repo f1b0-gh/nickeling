@@ -466,3 +466,38 @@ fn real_controller_recognizes_statefulset_storage_template_quantities() -> Resul
 
 #[path = "fixtures/kubernetes_compound_real.rs"]
 mod compound;
+
+#[test]
+#[ignore = "requires an owned kind cluster; use scripts/test-kind.py"]
+fn real_api_accepts_the_rendered_controller_deployment_in_strict_dry_run() -> Result<()> {
+    let mut cluster = connection()?;
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let checked = nickel_k8s::check(&nickel_k8s::Request {
+        config: root.join("deploy/kubernetes.ncl"),
+        resources: root
+            .parent()
+            .ok_or_else(|| nickel_plane::Error::Invalid("Missing workspace crates".into()))?
+            .join("nickel-k8s"),
+    })?;
+    assert_eq!(checked.target.kubernetes_version, "1.37.0");
+    let mut deployment = checked.manifest["items"][0].clone();
+    deployment["metadata"]["namespace"] = json!("nickeling-api");
+    let route = "/apis/apps/v1/namespaces/nickeling-api/deployments";
+    let (status, admitted) = cluster.api.request(
+        "POST",
+        &format!("{route}?dryRun=All&fieldValidation=Strict"),
+        Some(&deployment),
+    )?;
+    assert_eq!(status, 201);
+    assert_eq!(admitted["kind"], "Deployment");
+    let mounts = &admitted["spec"]["template"]["spec"]["containers"][0]["volumeMounts"];
+    assert_eq!(
+        mounts,
+        &deployment["spec"]["template"]["spec"]["containers"][0]["volumeMounts"]
+    );
+    let (status, _) = cluster
+        .api
+        .request("GET", &format!("{route}/nickel-plane"), None)?;
+    assert_eq!(status, 404);
+    Ok(())
+}
