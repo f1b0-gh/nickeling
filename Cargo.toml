@@ -3,4 +3,7 @@ members = ["crates/nickel-util", "crates/nickel-k8s", "crates/nickel-tf", "crate
 resolver = "2"
 
 [workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+# The first release fixing all three 2026 JSON deserialization advisories.
+serde_json = "1.0.157"
 webpki-roots = "=1.0.11"
