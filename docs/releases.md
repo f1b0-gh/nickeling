@@ -2,9 +2,8 @@
 
 ## Upgrading to 0.1.1
 
-Version 0.1.1 is the release candidate for all four crates. The published
-0.1.0 archives are recorded below. Use matching code and resources from the
-release revision until your registry lists the new version.
+Use the [0.1.1 packages](#published-011-packages) with their matching resources.
+Read the controller fixes and compatibility notes before resuming automation.
 
 ### Controller fixes
 
@@ -54,7 +53,25 @@ approving a fresh plan. Never clear a state lock without verifying its owner.
 - The controller remains experimental. Local tests do not qualify production
   images, cluster storage drivers, k3s deployments or cloud provider recovery.
 
+## Published 0.1.1 packages
+
+The [v0.1.1 tag](https://github.com/f1b0-gh/nickeling/tree/v0.1.1)
+identifies commit [`ffa26fec49ea`](https://github.com/f1b0-gh/nickeling/tree/ffa26fec49ea573efdd3c8d9504ef5afaab372e4).
+All four archives were published to Gitea first, then to crates.io.
+The downloads from both registries matched the SHA-256 checksums below.
+
+| Package | SHA-256 of the .crate archive |
+| --- | --- |
+| [nickel-util](https://crates.io/crates/nickel-util/0.1.1) | [`0f517d69adf8496eebc70cf0c36ed07a9553d49cdb5811bb3b5ba03f8a7c8a20`](https://crates.io/api/v1/crates/nickel-util/0.1.1) |
+| [nickel-k8s](https://crates.io/crates/nickel-k8s/0.1.1) | [`bdb4e3c87a33c98f840709fef87fbcf77045bf3bda58ff2c018c4c14dbb2e12d`](https://crates.io/api/v1/crates/nickel-k8s/0.1.1) |
+| [nickel-tf](https://crates.io/crates/nickel-tf/0.1.1) | [`94dfcb5159c625100185d624f7f453320dfac2b99d06b618b5eebc5ed881d9cb`](https://crates.io/api/v1/crates/nickel-tf/0.1.1) |
+| [nickel-plane](https://crates.io/crates/nickel-plane/0.1.1) | [`1d33ca6ea8c14ab095136dad81c1ec0b1f77d53c164fe9f50446d4dd147fe5f4`](https://crates.io/api/v1/crates/nickel-plane/0.1.1) |
+
 ## Published 0.1.0 packages
+
+We yanked only `nickel-plane` 0.1.0 on crates.io after verifying 0.1.1.
+Existing lockfiles can still select the affected controller. Upgrade explicitly
+and review the [controller fixes](#controller-fixes) before running it.
 
 All four 0.1.0 archives identify the same Git commit. This release has no Git tag.
 

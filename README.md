@@ -68,7 +68,7 @@ utilities can be used without running Nickel. Your tool owns its configuration
 model and execution policy; the library supplies the shared input-handling and
 evaluation machinery. See the [library guide](crates/nickel-util/README.md).
 
-Once 0.1.1 is available in your registry, add the library to your `Cargo.toml`.
+Add the library to your `Cargo.toml`.
 
 ```toml
 [dependencies]
@@ -118,9 +118,9 @@ The [release record](docs/releases.md) tracks source revisions and archive check
 
 ## Installation and resources
 
-The commands below select **0.1.1**. Check the [release record](docs/releases.md)
-for availability. For an unpublished revision, use the source checkout
-instructions below and keep its matching resources.
+The commands below install **0.1.1** from crates.io. Use the matching
+[resource files](https://github.com/f1b0-gh/nickeling/tree/v0.1.1/crates)
+and check the [archive hashes](docs/releases.md#published-011-packages).
 
 The current crates target Linux; pinned engines and examples target x86_64 Linux.
 Building requires stable Rust and a C compiler. Evaluating Nickel also requires
