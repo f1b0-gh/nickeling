@@ -55,8 +55,9 @@ jobs:
           TOFU_LOCAL_BIN="$(nix eval --offline --raw --no-update-lock-file --no-write-lock-file path:./crates/nickel-tf#opentofu-local.outPath)/bin/tofu"
           export NICKEL_BIN TOFU_BIN TOFU_LOCAL_BIN
 
-          rustc --version
-          cargo --version
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --no-self-update --profile minimal --component rustfmt,clippy
+          rustc --version | grep -F 'rustc 1.101.0 '
+          cargo --version | grep -F 'cargo 1.101.0 '
           "$NICKEL_BIN" --version
           "$TOFU_BIN" version
           "$TOFU_LOCAL_BIN" version

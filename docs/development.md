@@ -1,6 +1,6 @@
 # Developing Nickeling
 
-Run commands from the repository root. Use stable Rust, a C compiler and at most
+Run commands from the repository root. Use Rust 1.101.0, a C compiler and at most
 two Cargo jobs, as configured in `.cargo/config.toml`. The default `target/`
 directory is outside the individual crates' Nix flake sources.
 
@@ -9,6 +9,10 @@ directory is outside the individual crates' Nix flake sources.
 Evaluation and native tests require Linux, Nix, Bubblewrap, `prlimit` and
 unprivileged user namespaces. The pinned flakes target x86_64 Linux. Acquiring
 the tools is an explicit step, separate from compilation and offline validation.
+
+The development shells use Rustup with the same compiler as
+`rust-toolchain.toml`. Before working offline, run
+`rustup toolchain install 1.101.0 --profile minimal --component rustfmt,clippy`.
 
 The Kubernetes TLS fixtures also require OpenSSL on `PATH` and permission to
 bind loopback sockets. The pinned `nickel-plane` and `nickel-tf` default

@@ -14,7 +14,8 @@
       opentofu-local = pkgs.opentofu.withPlugins (p: [ p.hashicorp_random ]);
     };
     devShells.${system}.default = pkgs.mkShell {
-      packages = [ pkgs.nickel pkgs.opentofu pkgs.rustc pkgs.cargo pkgs.clippy pkgs.rustfmt pkgs.bubblewrap pkgs.util-linux pkgs.openssl ];
+      RUSTUP_TOOLCHAIN = "1.101.0";
+      packages = [ pkgs.nickel pkgs.opentofu pkgs.rustup pkgs.bubblewrap pkgs.util-linux pkgs.openssl ];
     };
   };
 }
