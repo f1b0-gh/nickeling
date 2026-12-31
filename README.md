@@ -72,11 +72,11 @@ Add the library to your `Cargo.toml`.
 
 ```toml
 [dependencies]
-nickel-util = "=0.1.2"
+nickel-util = { git = "https://github.com/f1b0-gh/nickeling.git", rev = "51c55e790b2aa3733e3b4e3ec16684b0d5a0c503" }
 ```
 
-See [nickel-util on crates.io](https://crates.io/crates/nickel-util/0.1.2) and
-its [API reference](https://docs.rs/nickel-util/0.1.2/nickel_util/).
+This pins [the 0.1.2 source](https://github.com/f1b0-gh/nickeling/tree/v0.1.2/crates/nickel-util).
+The previous [0.1.1 API reference](https://docs.rs/nickel-util/0.1.1/nickel_util/) is available on docs.rs.
 
 ## Container builds
 
@@ -123,26 +123,27 @@ The [release record](docs/releases.md) tracks source revisions and archive check
 
 ## Installation and resources
 
-The commands below select **0.1.2** on crates.io. Confirm availability in
-the registry before installing. Use the matching
+Version **0.1.2** is available on Gitea. Use the matching
 [resource files](https://github.com/f1b0-gh/nickeling/tree/v0.1.2/crates)
-and verify the registry checksums against the [release record](docs/releases.md).
+and check the [archive hashes](docs/releases.md#published-012-packages).
+For a public installation, build from the release tag.
+
+```sh
+git clone --branch v0.1.2 --depth 1 https://github.com/f1b0-gh/nickeling.git
+cd nickeling
+```
 
 The current crates target Linux; pinned engines and examples target x86_64 Linux.
 Building requires stable Rust and a C compiler. Evaluating Nickel also requires
 Nix, Bubblewrap, `prlimit` and unprivileged user namespaces.
 
-| Component | Install from crates.io |
+| Component | Install from the v0.1.2 checkout |
 | --- | --- |
-| [Kubernetes compiler](https://crates.io/crates/nickel-k8s/0.1.2) | `cargo install --registry crates-io nickel-k8s --version '=0.1.2' --locked` |
-| [OpenTofu compiler](https://crates.io/crates/nickel-tf/0.1.2) | `cargo install --registry crates-io nickel-tf --version '=0.1.2' --locked` |
-| [Controller with both adapters](https://crates.io/crates/nickel-plane/0.1.2) | `cargo install --registry crates-io nickel-plane --version '=0.1.2' --locked` |
-| Kubernetes-only controller | `cargo install --registry crates-io nickel-plane --version '=0.1.2' --locked --no-default-features --features cli,kubernetes` |
-| OpenTofu-only controller | `cargo install --registry crates-io nickel-plane --version '=0.1.2' --locked --no-default-features --features cli,opentofu` |
-
-To install from a source checkout instead, use
-`cargo install --path crates/nickel-k8s --locked` (or the other crate's path),
-keeping the same feature selections.
+| [Kubernetes compiler](https://github.com/f1b0-gh/nickeling/tree/v0.1.2/crates/nickel-k8s) | `cargo install --path crates/nickel-k8s --locked` |
+| [OpenTofu compiler](https://github.com/f1b0-gh/nickeling/tree/v0.1.2/crates/nickel-tf) | `cargo install --path crates/nickel-tf --locked` |
+| [Controller with both adapters](https://github.com/f1b0-gh/nickeling/tree/v0.1.2/crates/nickel-plane) | `cargo install --path crates/nickel-plane --locked` |
+| Kubernetes-only controller | `cargo install --path crates/nickel-plane --locked --no-default-features --features cli,kubernetes` |
+| OpenTofu-only controller | `cargo install --path crates/nickel-plane --locked --no-default-features --features cli,opentofu` |
 
 `nickel-util` is a library, so use it as a Rust dependency rather than with
 `cargo install`. It has no dependency on the other Nickeling crates. Each
@@ -157,17 +158,17 @@ shows how to obtain these files without a source checkout. The OpenTofu compiler
 also needs an explicitly prepared schema bundle. Resource directories contain trusted code; project configuration is
 evaluated separately in confinement.
 
-All four components can also be used as Rust libraries. Select version `=0.1.2`
-from crates.io, or pin the Git source to a reviewed full commit. Set
+All four components can also be used as Rust libraries. Use the full
+commit in the [library example](#reuse-nickel-util) for each dependency. Set
 `default-features = false` for `nickel-k8s`, `nickel-tf` and `nickel-plane` to omit
 their CLI dependencies. For `nickel-plane`,
 select `features = ["kubernetes"]`, `features = ["opentofu"]`, or both; neither
 adapter is included with default features disabled unless explicitly selected.
 `nickel-util` has no feature flags or CLI dependencies.
 
-API references: [nickel-k8s](https://docs.rs/nickel-k8s/0.1.2/nickel_k8s/),
-[nickel-tf](https://docs.rs/nickel-tf/0.1.2/nickel_tf/), and
-[nickel-plane](https://docs.rs/nickel-plane/0.1.2/nickel_plane/).
+The previous 0.1.1 API references cover [nickel-k8s](https://docs.rs/nickel-k8s/0.1.1/nickel_k8s/),
+[nickel-tf](https://docs.rs/nickel-tf/0.1.1/nickel_tf/), and
+[nickel-plane](https://docs.rs/nickel-plane/0.1.1/nickel_plane/).
 
 See the [development guide](docs/development.md) for resource layout, source
 pinning and native tool preparation.

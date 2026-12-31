@@ -11,10 +11,10 @@ OpenTofu expressions and locks the inputs used to produce the result.
 
 ## Install
 
-To install the 0.1.2 release from crates.io, run the following command.
+Install from the root of the [0.1.2 checkout](https://github.com/f1b0-gh/nickeling/tree/v0.1.2).
 
 ```sh
-cargo install --registry crates-io nickel-tf --version '=0.1.2' --locked
+cargo install --path crates/nickel-tf --locked
 ```
 
 The executable needs matching trusted Nickel/Nix resources; see
@@ -69,6 +69,6 @@ coordinate execution.
 
 The Rust API stays free of Clap with `default-features = false`.
 
-[Published source](https://github.com/f1b0-gh/nickeling/tree/v0.1.2/crates/nickel-tf) · [0.1.2 archive checksum](https://crates.io/api/v1/crates/nickel-tf/0.1.2)
+[Published source](https://github.com/f1b0-gh/nickeling/tree/v0.1.2/crates/nickel-tf)
 
 [Architecture](ARCHITECTURE.md)

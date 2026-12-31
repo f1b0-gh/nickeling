@@ -114,6 +114,27 @@ Pod UID and revision, the same PVC and ConfigMap UIDs, and the new message.
 `result.json` records the image ID, profile label, refusals and both observations.
 A successful run covers the supplied image and kind storage driver only.
 
+## Local enrollment check on 2026-12-31
+
+A separate run of the [0.1.2 provisioning hook](https://github.com/f1b0-gh/nickeling/blob/v0.1.2/scripts/enroll_seccomp.py)
+used a disposable kind 1.37.0 control-plane node for both ends of a
+loopback SSH connection. The fixture used systemd 257, OpenSSH 10.6p1,
+Python 3.14.8 and temporary SSH keys. A short-lived Kubernetes credential
+allowed only `get` and `patch` on that Node. The controller had no role
+in enrollment.
+
+The [timer](../crates/nickel-plane/deploy/nickel-seccomp@.timer) started
+the [service](../crates/nickel-plane/deploy/nickel-seccomp@.service).
+The installed file matched the versioned profile byte for byte and the Node
+acquired the expected scheduling label. A second service invocation verified
+the installation and retained the label. The fixture removed the cluster,
+keys and credentials after the check.
+
+This was a separate local test. CI uses Docker exec for the node transport.
+Before rollout, verify remote SSH routing, host keys, the timer account and
+the actual kubelet configuration on each eligible pool. Follow the
+[enrollment guide](../crates/nickel-plane/deploy/SECCOMP.md).
+
 ## Cleanup and evidence
 
 The driver always attempts to remove its own cluster after success, failure or

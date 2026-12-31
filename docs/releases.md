@@ -78,6 +78,20 @@ approving a fresh plan. Never clear a state lock without verifying its owner.
 - The controller remains experimental. Local tests do not qualify production
   images, cluster storage drivers, k3s deployments or cloud provider recovery.
 
+## Published 0.1.2 packages
+
+The [v0.1.2 tag](https://github.com/f1b0-gh/nickeling/tree/v0.1.2)
+identifies commit [`51c55e790b2a`](https://github.com/f1b0-gh/nickeling/tree/51c55e790b2aa3733e3b4e3ec16684b0d5a0c503).
+All four crates were published to Gitea. Its index entries and downloaded
+archives matched the SHA-256 checksums below.
+
+| Package | SHA-256 of the .crate archive |
+| --- | --- |
+| `nickel-util` | `f9877ae466f646bce60a44c43a24510f45b64e71d288b451713ee2889e1df98c` |
+| `nickel-k8s` | `45dd3450fff1ffa467b4a536f944f73ce3af12d87e40d8f3c6c879e1ed922d90` |
+| `nickel-tf` | `402f9e50ee8f7428160e9da3ad7addd6498e34d93f1f7decdd6a2e09d0c7d858` |
+| `nickel-plane` | `831c7151f93970e0356999c4d19bbf87ac250eeae734f14805495e4f49ae8961` |
+
 ## Published 0.1.1 packages
 
 The [v0.1.1 tag](https://github.com/f1b0-gh/nickeling/tree/v0.1.1)

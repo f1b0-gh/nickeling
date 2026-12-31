@@ -120,16 +120,21 @@ resources from a recorded source revision:
 | `nickel-plane --k8s-resources` | The `nickel-k8s` resource directory |
 | `nickel-plane --schema NAME=PATH` | A frozen schema bundle for that name |
 
-The crates.io archives include these resources, examples and license notices.
-A CLI can be installed with, for example,
-`cargo install --registry crates-io nickel-k8s --version '=0.1.2' --locked`. To obtain its matching
-resources without a repository checkout:
+For 0.1.2 use the [tagged source](https://github.com/f1b0-gh/nickeling/tree/v0.1.2)
+and the [installation commands](../README.md#installation-and-resources).
+The Gitea archives include these resources, examples and license notices.
+Until the sibling packages are indexed on crates.io, Gitea consumers need
+the [staged sources](#cargo-registry-selection) to resolve those dependencies.
+
+For a CLI already installed at version 0.1.1, obtain its matching resources
+from crates.io and verify the [published checksum](releases.md#published-011-packages).
 
 ```sh
-curl --fail --location https://crates.io/api/v1/crates/nickel-k8s/0.1.2/download \
-  --output nickel-k8s-0.1.2.crate
-tar -xzf nickel-k8s-0.1.2.crate
-K8S_RESOURCES="$(cd nickel-k8s-0.1.2 && pwd -P)"
+curl --fail --location https://crates.io/api/v1/crates/nickel-k8s/0.1.1/download \
+  --output nickel-k8s-0.1.1.crate
+echo "bdb4e3c87a33c98f840709fef87fbcf77045bf3bda58ff2c018c4c14dbb2e12d  nickel-k8s-0.1.1.crate" | sha256sum --check -
+tar -xzf nickel-k8s-0.1.1.crate
+K8S_RESOURCES="$(cd nickel-k8s-0.1.1 && pwd -P)"
 # Pass --resources "$K8S_RESOURCES" to nickel-k8s.
 ```
 
@@ -150,8 +155,8 @@ stay outside source control. Preserve Cargo and Nix locks; follow the
 
 ## Rust consumers
 
-Select `nickel-util = "=0.1.2"` (or the other crate's name)
-in a consumer's dependencies. The workspace uses versioned local paths between
+Use the [pinned 0.1.2 dependency](../README.md#reuse-nickel-util) in a
+consumer's manifest, substituting the desired crate name. The workspace uses versioned local paths between
 its four crates; Cargo replaces those paths with registry dependencies when
 packaging. To consume a source revision instead, select a full Git commit or
 a versioned, verifiable source archive. An exact `=0.1.2` requirement alone does not identify

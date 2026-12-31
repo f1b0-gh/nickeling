@@ -22,19 +22,12 @@ and `/proc/self/fd`.
 The package has no CLI feature and does not depend on Clap or any other
 Nickeling crate. It is a library, so `cargo install` does not apply.
 
-Add version 0.1.2 from crates.io:
-
-```toml
-[dependencies]
-nickel-util = "=0.1.2"
-```
-
-Alternatively, use the Git source pinned to a reviewed full commit:
+Pin the 0.1.2 source in your Cargo manifest.
 
 ```toml
 [dependencies.nickel-util]
-git = "https://github.com/f1b0-gh/nickeling"
-rev = "<full-commit-sha>"
+git = "https://github.com/f1b0-gh/nickeling.git"
+rev = "51c55e790b2aa3733e3b4e3ec16684b0d5a0c503"
 ```
 
 Cargo fetches the selected source and builds only the selected library and
@@ -62,6 +55,6 @@ policy and execution permissions.
 
 [Workspace overview](https://github.com/f1b0-gh/nickeling/blob/v0.1.2/README.md) · [Source](https://github.com/f1b0-gh/nickeling/blob/v0.1.2/crates/nickel-util/src/lib.rs)
 
-[Published source](https://github.com/f1b0-gh/nickeling/tree/v0.1.2/crates/nickel-util) · [0.1.2 archive checksum](https://crates.io/api/v1/crates/nickel-util/0.1.2)
+[Published source](https://github.com/f1b0-gh/nickeling/tree/v0.1.2/crates/nickel-util)
 
 [Architecture](ARCHITECTURE.md)
