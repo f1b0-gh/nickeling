@@ -105,11 +105,19 @@ def invoke(*args, good=True):
     return result
 
 
+def prepare_bundle(tmp):
+    bundle = tmp / "bundle"
+    example = ROOT.parent / "nickel-tf/examples/local"
+    subprocess.run([str(TF_BINARY), "import-schema", "--schema", str(example / "schema.json"),
+                    "--selection", str(example / "selection.json"), "--output", str(bundle)],
+                   check=True, timeout=30)
+    return bundle
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="plane-e2e-") as tmp:
         tmp = Path(tmp)
-        bundle = tmp / "bundle"
-        subprocess.run([str(TF_BINARY), "import-schema", "--schema", str(ROOT.parent/"nickel-tf/examples/local/schema.json"), "--selection", str(ROOT.parent/"nickel-tf/examples/local/selection.json"), "--output", str(bundle)], check=True, timeout=30)
+        bundle = prepare_bundle(tmp)
         source = tmp / "main.ncl"
         source.write_text((ROOT/"examples/mixed/main.ncl").read_text().replace('mode="observe"','mode="manage",deletion="delete",allowDelete=true'))
         targets = tmp/"targets.json"

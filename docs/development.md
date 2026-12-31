@@ -66,10 +66,10 @@ failures fail the job rather than disabling protection.
 
 The workflow has read-only repository access and no publication or deployment
 steps. Checkout and Nix installation actions are pinned to full commit IDs.
-It covers local fixtures, not live Kubernetes, Scaleway or container VM
-qualification. Automated advisory scanning and the exact-version divergence
-baseline check are not yet wired into CI; passing this workflow does not
-establish their coverage.
+It covers local fixtures, including an OpenTofu HTTP state write followed by
+a read outage and a controller restart. External providers and container VMs
+require separate qualification. Automated advisory scanning and the
+exact-version divergence baseline check are still outside CI.
 
 The separate [Kubernetes API workflow](../.github/workflows/kind.yml) runs the
 same kind driver as local development. Its `Kubernetes API (kind)` job checks
